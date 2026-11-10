@@ -1,0 +1,1766 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amiros Photo Sorter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script>window.__libFail = [];</script>
+<!-- Exact pinned versions. Animation engine: PixiJS (WebGL) + GSAP with its free plugins. -->
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@8.22.0/dist/pixi.min.js" onerror="__libFail.push('pixi.js')"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js" onerror="__libFail.push('gsap')"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/CustomEase.min.js" onerror="__libFail.push('CustomEase')"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/MotionPathPlugin.min.js" onerror="__libFail.push('MotionPathPlugin')"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/Physics2DPlugin.min.js" onerror="__libFail.push('Physics2DPlugin')"></script>
+<!-- Optional: EXIF dates for "By date". If it fails, file dates are used instead. -->
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js" onerror="__libFail.push('exifr')"></script>
+<style>
+:root{
+  --bg:#0d0a1f;
+  --violet:#7c4dff;
+  --pink:#ec4899;
+  --text:#f4f1ff;
+  --muted:#9a93b8;
+  --dim:#6d6690;
+  --glass:rgba(24,19,52,.72);
+  --glass-strong:rgba(28,22,60,.92);
+  --line:rgba(255,255,255,.09);
+  --ok:#4ade80;
+  --warn:#facc15;
+  --grad:linear-gradient(90deg,#9b7bff 0%,#7c4dff 30%,#ec4899 100%);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:'Rubik',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+#stage{position:fixed;inset:0;z-index:0}
+#stage canvas{display:block}
+
+/* ---------- header ---------- */
+#hdr{position:fixed;top:0;left:0;right:0;z-index:3;padding:18px 20px 0;text-align:center;pointer-events:none}
+#hdr > *{pointer-events:auto}
+.brand{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 10px;border-radius:999px;
+  background:rgba(124,77,255,.14);border:1px solid rgba(124,77,255,.35);font-size:12px;font-weight:500;letter-spacing:.02em;color:#d9ceff}
+.brand i{width:7px;height:7px;border-radius:50%;background:var(--grad);box-shadow:0 0 10px var(--pink)}
+h1{margin:10px 0 0;font-weight:900;font-size:clamp(24px,3.6vw,46px);line-height:1.1;letter-spacing:-.01em}
+#folderName{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;cursor:text;
+  border-radius:8px;padding:0 .08em;outline:none;transition:box-shadow .2s}
+#folderName:hover{box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+#folderName[contenteditable="true"]{box-shadow:0 0 0 2px rgba(236,72,153,.6);color:var(--text);background:none}
+.stats{display:flex;justify-content:center;gap:clamp(14px,3.4vw,44px);margin-top:14px;flex-wrap:wrap}
+.stat{min-width:70px}
+.stat b{display:block;font-weight:900;font-size:clamp(20px,2.4vw,32px);line-height:1;direction:ltr;unicode-bidi:isolate;white-space:nowrap;height:1em}
+.stat > span{display:block;margin-top:6px;font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.roll{display:inline-block;height:1em;overflow:hidden;vertical-align:top}
+.strip{display:block;transition:transform .5s cubic-bezier(.2,.85,.25,1)}
+.strip span{display:block;height:1em;line-height:1em;margin:0;font-size:inherit;color:inherit;letter-spacing:0;text-transform:none}
+.rch{display:inline-block;height:1em;line-height:1em;vertical-align:top}
+
+/* ---------- card labels (positioned over the canvas cards) ---------- */
+#labels{position:fixed;inset:0;z-index:1;pointer-events:none}
+.cardLabel{position:absolute;will-change:transform;display:flex;align-items:center;gap:8px;padding:0 12px;height:32px;font-size:13px;font-weight:500;white-space:nowrap}
+.cardLabel .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.cardLabel .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cardLabel .pill{margin-inline-start:auto;min-width:26px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);
+  font-size:11px;font-weight:700;text-align:center;direction:ltr;transform-origin:50% 50%}
+.cardLabel.compact{height:24px;font-size:11px;padding:0 8px}
+.cardLabel.compact .pill{padding:1px 6px;font-size:10px}
+
+/* ---------- status + hint ---------- */
+#status{position:fixed;z-index:2;transform:translateX(-50%);font-size:15px;font-weight:500;color:#d8d2f0;white-space:nowrap;
+  padding:7px 16px;border-radius:999px;background:rgba(13,10,31,.55);border:1px solid var(--line);direction:inherit}
+#status.done{color:#fff;font-weight:700;border-color:rgba(74,222,128,.4);background:rgba(20,40,30,.55)}
+#status.wipe{animation:wipe .7s cubic-bezier(.6,0,.2,1) both}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0 round 999px)}to{clip-path:inset(0 0 0 0 round 999px)}}
+[dir=rtl] #status.wipe{animation-name:wipeR}
+@keyframes wipeR{from{clip-path:inset(0 0 0 100% round 999px)}to{clip-path:inset(0 0 0 0 round 999px)}}
+#hint{position:fixed;z-index:2;transform:translate(-50%,-50%);text-align:center;color:var(--muted);font-size:15px;line-height:1.5;max-width:300px}
+#hint .big{font-size:42px;line-height:1;margin-bottom:10px;opacity:.9}
+#hint button{margin-top:12px}
+.progressBar{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.progressBar i{display:block;height:100%;width:100%;background:var(--grad);transform-origin:0 50%;transform:scaleX(0);transition:transform .15s linear}
+[dir=rtl] .progressBar i{transform-origin:100% 50%}
+#readBar{position:fixed;z-index:2;width:220px;transform:translateX(-50%);display:none}
+
+/* ---------- toolbar ---------- */
+#toolbar{position:fixed;left:50%;bottom:18px;z-index:4;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;
+  border-radius:16px;background:var(--glass-strong);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.45);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .45s ease, transform .45s ease;max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none}
+#toolbar.off{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(14px);visibility:hidden;transition:opacity .45s ease, transform .45s ease, visibility 0s .45s}
+.tb{border:0;background:transparent;padding:9px 12px;border-radius:11px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;color:#e6e0ff;transition:background .15s, opacity .15s}
+.tb:hover{background:rgba(255,255,255,.08)}
+.tb:disabled{opacity:.35;cursor:default;background:transparent}
+.tb.primary{background:var(--grad);color:#fff;font-weight:700}
+.tb.primary:hover{filter:brightness(1.08)}
+.tb.primary:disabled{background:rgba(255,255,255,.08)}
+.sep{width:1px;height:22px;background:var(--line);margin:0 2px;flex:none}
+.seg{display:flex;background:rgba(255,255,255,.05);border-radius:11px;padding:2px}
+.seg button{border:0;background:transparent;padding:7px 10px;border-radius:9px;font-size:12px;font-weight:500;cursor:pointer;color:var(--muted);white-space:nowrap}
+.seg button.on{background:rgba(124,77,255,.35);color:#fff}
+kbd{font:inherit;font-size:10px;opacity:.55;margin-inline-start:5px}
+
+/* ---------- panel ---------- */
+#panel{position:fixed;left:50%;bottom:84px;z-index:5;width:min(520px,calc(100vw - 32px));transform:translate(-50%,calc(100% + 120px));
+  border-radius:20px;background:var(--glass-strong);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.55);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:20px 22px;visibility:hidden;transition:transform .6s cubic-bezier(.2,.9,.25,1),visibility 0s .6s}
+#panel.open{transform:translate(-50%,0);visibility:visible;transition:transform .6s cubic-bezier(.2,.9,.25,1),visibility 0s}
+#panel h2{margin:0 26px 6px 0;font-size:20px;font-weight:700}
+[dir=rtl] #panel h2{margin:0 0 6px 26px}
+#panel p{margin:0 0 14px;color:#cfc8ea;font-size:14px;line-height:1.55}
+#panel .x{position:absolute;top:12px;inset-inline-end:12px;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;width:30px;height:30px;border-radius:8px}
+#panel .x:hover{background:rgba(255,255,255,.08)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:0;border-radius:12px;padding:11px 18px;font-size:14px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.08)}
+.btn:hover{background:rgba(255,255,255,.13)}
+.btn.primary{background:var(--grad);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.4;cursor:default}
+.toggle{display:flex;background:rgba(255,255,255,.06);border-radius:12px;padding:3px;margin-bottom:16px}
+.toggle button{flex:1;border:0;background:transparent;padding:9px 10px;border-radius:9px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.toggle button.on{background:rgba(124,77,255,.38);color:#fff}
+.fails{max-height:120px;overflow:auto;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:rgba(250,204,21,.07);border:1px solid rgba(250,204,21,.25);font-size:12px;line-height:1.6;color:#f5e7a8;direction:ltr;text-align:left}
+.okline{color:var(--ok);font-weight:700}
+.small{font-size:12px;color:var(--muted)}
+
+#watermark{position:fixed;bottom:10px;inset-inline-start:16px;z-index:2;font-size:11px;color:var(--dim);letter-spacing:.04em;pointer-events:none}
+#drop{position:fixed;inset:12px;z-index:9;border:2px dashed rgba(236,72,153,.7);border-radius:24px;background:rgba(13,10,31,.75);
+  display:none;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+#drop.on{display:flex}
+#fatal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:24px;background:var(--bg);text-align:center}
+#fatal .box{max-width:460px}
+#fatal h2{font-size:22px;margin:0 0 10px}
+#fatal p{color:var(--muted);line-height:1.6;margin:0 0 8px}
+@media (max-width:640px){
+  #hdr{padding-top:12px}
+  .stat span{font-size:9px;letter-spacing:.08em}
+  #toolbar{bottom:10px}
+  #watermark{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+
+<header id="hdr">
+  <div class="brand"><i></i>Amiros Photo Sorter</div>
+  <h1><span id="tA"></span> <span id="folderName" title=""></span> <span id="tB"></span></h1>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span data-t="stTotal"></span></div>
+    <div class="stat"><b id="sPhotos">0</b><span data-t="stPhotos"></span></div>
+    <div class="stat"><b id="sVideos">0</b><span data-t="stVideos"></span></div>
+    <div class="stat"><b id="sDups">0</b><span data-t="stDups"></span></div>
+    <div class="stat"><b id="sSpace">0 B</b><span data-t="stSpace"></span></div>
+  </div>
+</header>
+
+<div id="hint"></div>
+<div id="status" style="display:none"></div>
+<div id="readBar" class="progressBar"><i></i></div>
+
+<nav id="toolbar" aria-label="toolbar">
+  <button class="tb" id="bChoose" data-t="choose"></button>
+  <button class="tb" id="bDemo" data-t="demo"></button>
+  <span class="sep"></span>
+  <div class="seg" id="segMode"><button data-mode="look" class="on" data-t="byLook"></button><button data-mode="date" data-t="byDate"></button></div>
+  <span class="sep"></span>
+  <button class="tb primary" id="bSort" disabled><span data-t="sort"></span><kbd>␣</kbd></button>
+  <button class="tb" id="bReplay" disabled><span data-t="replay"></span><kbd>R</kbd></button>
+  <button class="tb" id="bOrganise" disabled data-t="organise"></button>
+  <span class="sep"></span>
+  <button class="tb" id="bSound" aria-pressed="false" title="Sound">🔇</button>
+  <button class="tb" id="bLang">EN</button>
+</nav>
+
+<section id="panel" aria-live="polite"></section>
+<div id="watermark">amiros.ai · בבינתנו היום</div>
+<div id="drop"></div>
+<input type="file" id="dirInput" webkitdirectory multiple hidden>
+
+<div id="fatal"><div class="box">
+  <h2>Couldn't load the animation engine, check your internet connection</h2>
+  <p dir="rtl">לא הצלחנו לטעון את מנוע האנימציה. בדקו את החיבור לאינטרנט ורעננו את הדף.</p>
+  <p class="small" id="fatalDetail"></p>
+  <p><button class="btn primary" onclick="location.reload()">Reload · רענון</button></p>
+</div></div>
+
+<script>
+'use strict';
+(async function main(){
+
+/* =====================================================================
+   0. Engine check
+   ===================================================================== */
+const fatal = (detail) => {
+  document.getElementById('fatalDetail').textContent = detail || '';
+  document.getElementById('fatal').style.display = 'flex';
+};
+if (!window.PIXI || !window.gsap || !window.CustomEase || !window.MotionPathPlugin || !window.Physics2DPlugin) {
+  fatal('Missing: ' + (window.__libFail.filter(n => n !== 'exifr').join(', ') || 'animation engine'));
+  return;
+}
+gsap.registerPlugin(CustomEase, MotionPathPlugin, Physics2DPlugin);
+
+/* =====================================================================
+   1. Constants, language
+   ===================================================================== */
+const LOG_NAME = '.amiros-sorter-undo.json';
+const MAX_TILES = 1500;          // animated tiles; every file is still sorted
+const KEEP_THUMBS = 3000;        // thumbnails kept in memory (rest analysed, then released)
+const CELL = 120, POL = 104, PH = 92, PAD = (CELL - PH) / 2;   // atlas cell / polaroid / photo / photo offset
+const ATLAS = 2048, PER_ROW = Math.floor(ATLAS / CELL), PER_ATLAS = PER_ROW * PER_ROW;
+const IMG_EXT = new Set('jpg jpeg jfif png gif webp bmp avif heic heif tif tiff dng cr2 cr3 nef arw orf rw2 raf'.split(' '));
+const VID_EXT = new Set('mp4 mov m4v webm mkv avi 3gp mts m2ts wmv mpg mpeg'.split(' '));
+const EXIF_EXT = new Set('jpg jpeg jfif heic heif tif tiff png webp avif'.split(' '));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Fixed phase lengths whatever the file count; reduced motion gets a short cross-fade version.
+const T_SCAN = reduceMotion ? 0.8 : 2.5, T_ANT = reduceMotion ? 0.05 : 0.4, T_SORT = reduceMotion ? 1.3 : 6, T_FIN = reduceMotion ? 0.4 : 1.5;
+
+const MONTHS = {
+  en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+  he: ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'],
+};
+const STR = {
+  en: {
+    dir: 'ltr', titleA: 'Sorting my', titleB: 'folder', defaultFolder: 'Photos',
+    stTotal: 'Total files', stPhotos: 'Photos', stVideos: 'Videos', stDups: 'Duplicates', stSpace: 'Space to free',
+    choose: 'Choose folder', demo: 'Demo', byLook: 'By look', byDate: 'By date', sort: 'Sort', replay: 'Replay', organise: 'Organise', lang: 'עב',
+    hint: 'Choose a folder of photos, drop one here, or try the Demo.', reopen: n => `Reopen “${n}”`,
+    reading: (a, b) => `Reading files… ${a} / ${b}`, hashing: (a, b) => `Looking for duplicates… ${a} / ${b}`,
+    scanning: (a, b) => `Scanning… ${a} / ${b}`, ready: 'Ready. Press Sort (Space)', sorting: (a, b) => `Sorting… ${a} / ${b}`,
+    done: s => `All sorted ✓ in ${s}s`, empty: 'No files found directly inside this folder.', drop: 'Drop the folder here',
+    groups: { photos: 'Photos', videos: 'Videos' },
+    cats: { screens: 'Screenshots', night: 'Night & mood', sunsets: 'Sunsets', skysea: 'Sky & sea', nature: 'Nature', everyday: 'Everyday',
+            quick: 'Quick clips', broll: 'B-roll', long: 'Long takes', dups: 'Duplicates', docs: 'Docs & other' },
+    pConfirmH: n => `Organise ${n} files?`,
+    pConfirmP: (x, f) => `They'll go into ${x} folders inside “${f}”. Nothing gets deleted: duplicates go into their own folder so you can check them first.`,
+    move: 'Move files', copy: 'Copy, keep originals', go: 'Organise my files', notNow: 'Not now',
+    working: (a, b) => `Organising… ${a} / ${b}`, doneH: n => `✓ ${n} files organised`,
+    doneP: f => `Your files are now in folders inside “${f}”. Changed your mind? Undo puts every file back.`,
+    undo: 'Undo', close: 'Close', fails: k => `${k} files couldn't be organised (they were left where they were):`,
+    undoing: (a, b) => `Putting files back… ${a} / ${b}`, undoneH: n => `✓ ${n} files are back where they were`,
+    undoneP: 'The empty folders the sorter created were removed too.',
+    undoFails: k => `${k} files couldn't be put back automatically. They are still safe in the sorter's folders:`,
+    prevH: n => `This folder has an earlier organise (${n} files)`,
+    prevP: 'You can undo it and put every file back where it was.', prevGo: 'Undo it', prevKeep: 'Keep it',
+    demoH: 'This is the demo', demoP: 'These photos were generated on screen, so there is nothing to organise. Choose a real folder to sort your own photos.',
+    unsupH: 'Organising needs Chrome or Edge',
+    unsupP: 'This browser can play the animation, but only Chrome or Edge on a computer can move files into folders. Open this page in Chrome to organise for real.',
+    permDenied: 'Permission to edit the folder was not given, so nothing was changed.',
+    staleP: 'These files were already organised. Choose the folder again to sort it once more.',
+    errGeneric: e => `Something went wrong: ${e}`,
+  },
+  he: {
+    dir: 'rtl', titleA: 'ממיין את תיקיית', titleB: '', defaultFolder: 'התמונות',
+    stTotal: 'סה״כ קבצים', stPhotos: 'תמונות', stVideos: 'סרטונים', stDups: 'כפילויות', stSpace: 'מקום שיתפנה',
+    choose: 'בחירת תיקייה', demo: 'דמו', byLook: 'לפי מראה', byDate: 'לפי תאריך', sort: 'מיון', replay: 'שוב', organise: 'סידור', lang: 'EN',
+    hint: 'בחרו תיקייה עם תמונות, גררו אותה לכאן, או נסו את הדמו.', reopen: n => `לפתוח שוב את „${n}”`,
+    reading: (a, b) => `קורא קבצים… ${a} / ${b}`, hashing: (a, b) => `מחפש כפילויות… ${a} / ${b}`,
+    scanning: (a, b) => `סורק… ${a} / ${b}`, ready: 'מוכן. לחצו מיון (רווח)', sorting: (a, b) => `ממיין… ${a} / ${b}`,
+    done: s => `הכול ממוין ✓ תוך ${s} שניות`, empty: 'לא נמצאו קבצים ישירות בתוך התיקייה הזו.', drop: 'שחררו כאן את התיקייה',
+    groups: { photos: 'תמונות', videos: 'סרטונים' },
+    cats: { screens: 'צילומי מסך', night: 'לילה ואווירה', sunsets: 'שקיעות', skysea: 'שמיים וים', nature: 'טבע', everyday: 'יומיום',
+            quick: 'קליפים קצרים', broll: 'B-roll', long: 'צילומים ארוכים', dups: 'כפילויות', docs: 'מסמכים ואחר' },
+    pConfirmH: n => `לסדר ${n} קבצים?`,
+    pConfirmP: (x, f) => `הם ייכנסו ל-${x} תיקיות בתוך „${f}”. שום דבר לא נמחק: כפילויות עוברות לתיקייה משלהן כדי שתוכלו לבדוק אותן קודם.`,
+    move: 'להעביר קבצים', copy: 'להעתיק ולהשאיר מקור', go: 'לסדר את הקבצים שלי', notNow: 'לא עכשיו',
+    working: (a, b) => `מסדר… ${a} / ${b}`, doneH: n => `✓ ${n} קבצים סודרו`,
+    doneP: f => `הקבצים נמצאים עכשיו בתיקיות בתוך „${f}”. התחרטתם? ביטול מחזיר כל קובץ למקומו.`,
+    undo: 'ביטול', close: 'סגירה', fails: k => `${k} קבצים לא סודרו (הם נשארו במקומם):`,
+    undoing: (a, b) => `מחזיר קבצים… ${a} / ${b}`, undoneH: n => `✓ ${n} קבצים חזרו למקומם`,
+    undoneP: 'גם התיקיות הריקות שהממיין יצר נמחקו.',
+    undoFails: k => `${k} קבצים לא הוחזרו אוטומטית. הם עדיין בטוחים בתיקיות של הממיין:`,
+    prevH: n => `בתיקייה הזו כבר בוצע סידור (${n} קבצים)`,
+    prevP: 'אפשר לבטל אותו ולהחזיר כל קובץ למקום שבו היה.', prevGo: 'לבטל אותו', prevKeep: 'להשאיר',
+    demoH: 'זה הדמו', demoP: 'התמונות האלה נוצרו על המסך, כך שאין כאן קבצים לסדר. בחרו תיקייה אמיתית כדי למיין את התמונות שלכם.',
+    unsupH: 'הסידור דורש Chrome או Edge',
+    unsupP: 'הדפדפן הזה יכול להציג את האנימציה, אבל רק Chrome או Edge במחשב יכולים להעביר קבצים לתיקיות. פתחו את הדף ב-Chrome כדי לסדר באמת.',
+    permDenied: 'לא ניתנה הרשאה לערוך את התיקייה, ולכן שום דבר לא השתנה.',
+    staleP: 'הקבצים האלה כבר סודרו. בחרו שוב את התיקייה כדי למיין אותה מחדש.',
+    errGeneric: e => `משהו השתבש: ${e}`,
+  },
+};
+
+const LOOK_CATS = [
+  { key: 'screens',  side: 'a', color: 0x38bdf8, group: 'photos' },
+  { key: 'night',    side: 'a', color: 0x818cf8, group: 'photos' },
+  { key: 'sunsets',  side: 'a', color: 0xfb923c, group: 'photos' },
+  { key: 'skysea',   side: 'a', color: 0x22d3ee, group: 'photos' },
+  { key: 'nature',   side: 'a', color: 0x4ade80, group: 'photos' },
+  { key: 'everyday', side: 'a', color: 0xc4b5fd, group: 'photos' },
+  { key: 'quick',    side: 'b', color: 0xf472b6, group: 'videos' },
+  { key: 'broll',    side: 'b', color: 0xfb7185, group: 'videos' },
+  { key: 'long',     side: 'b', color: 0xe879f9, group: 'videos' },
+  { key: 'dups',     side: 'b', color: 0xfacc15, group: null },
+  { key: 'docs',     side: 'b', color: 0x94a3b8, group: null },
+];
+const MONTH_COLORS = [0x60a5fa, 0x818cf8, 0xa78bfa, 0xc084fc, 0xe879f9, 0xf472b6, 0xfb7185, 0xfb923c, 0xfbbf24, 0xa3e635, 0x34d399, 0x22d3ee];
+
+/* =====================================================================
+   2. State
+   ===================================================================== */
+const state = {
+  lang: 'he', mode: 'look', items: [], source: null, // {type:'fs'|'files'|'demo', dir?}
+  folderTitle: '', busy: false, organised: false, autoContinue: false, sortStartedAt: 0,
+  doneSeconds: '6.4', moveMode: 'move', sound: false, toolbarHidden: false, prevLog: null,
+};
+let plan = null;      // everything built for the current animation
+let master = null;    // gsap master timeline: scan → anticipation → sort → finale
+const L = () => STR[state.lang];
+const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat('en-US');
+const fmt = n => nf.format(Math.round(n));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const extOf = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
+function fmtBytes(b) {
+  if (b < 1024) return `${b} B`;
+  const u = ['KB', 'MB', 'GB', 'TB']; let i = -1;
+  do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+  return `${b >= 100 ? Math.round(b) : b.toFixed(1)} ${u[i]}`;
+}
+function rng(seed) { // mulberry32: deterministic so replays look identical
+  let a = seed >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+
+/* =====================================================================
+   3. Pixi scene
+   ===================================================================== */
+const app = new PIXI.Application();
+try {
+  await app.init({
+    resizeTo: window, resolution: window.devicePixelRatio || 1, autoDensity: true, antialias: true,
+    background: '#0d0a1f', autoStart: false, preference: 'webgl', powerPreference: 'high-performance',
+  });
+} catch (e) {
+  fatal('WebGL could not start: ' + (e && e.message || e));
+  return;
+}
+app.ticker && app.ticker.stop();
+$('stage').appendChild(app.canvas);
+
+const canvas2d = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+function texFrom(c) { return PIXI.Texture.from(c); }
+
+// Background: soft glows + slowly drifting 48px grid
+const bgLayer = new PIXI.Container();
+const world = new PIXI.Container();
+app.stage.addChild(bgLayer, world);
+const gridTex = (() => {
+  const c = canvas2d(48, 48), x = c.getContext('2d');
+  x.strokeStyle = 'rgba(255,255,255,0.045)'; x.lineWidth = 1;
+  x.beginPath(); x.moveTo(0.5, 0); x.lineTo(0.5, 48); x.moveTo(0, 0.5); x.lineTo(48, 0.5); x.stroke(); return texFrom(c);
+})();
+// The three glows are painted into one small canvas (they are soft, so low resolution is invisible)
+// and drawn as a single sprite: one full-screen pass instead of three.
+const glowCanvas = canvas2d(320, 200);
+function paintGlows() {
+  const x = glowCanvas.getContext('2d'), W = 320, H = 200;
+  x.clearRect(0, 0, W, H);
+  const blob = (cx, cy, r, rgb, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.4, `rgba(${rgb},${a * .45})`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, W, H); };
+  blob(W * .16, H * .1, W * .55, '124,77,255', .34);
+  blob(W * .88, H * .95, W * .5, '236,72,153', .22);
+  blob(W * .5, H * .55, W * .36, '91,59,214', .14);
+}
+paintGlows();
+const glowSprite = new PIXI.Sprite(texFrom(glowCanvas)); glowSprite.anchor.set(.5);
+const grid = new PIXI.TilingSprite({ texture: gridTex, width: 100, height: 100 });
+bgLayer.addChild(glowSprite, grid);
+
+// World layers: cards under the pile, sparkles on top. The pile group holds every tile so
+// tiles never change parent; card slots are converted into pile-local coordinates instead.
+const cardsLayer = new PIXI.Container();
+const breath = new PIXI.Container();       // idle breathing while waiting for Sort
+const pileGroup = new PIXI.Container();    // scripted rotation/scale in the master timeline
+const ghostLayer = new PIXI.Container();
+const tileLayer = new PIXI.Container();
+const sweepLayer = new PIXI.Container();
+const sparkLayer = new PIXI.Container();
+world.addChild(cardsLayer, breath, sparkLayer);
+breath.addChild(pileGroup, sweepLayer);
+pileGroup.addChild(ghostLayer, tileLayer);
+
+const streakTex = (() => { // motion-blur ghost: soft streak, bright at the head
+  const c = canvas2d(128, 32), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 128, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.8, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+  x.fillStyle = g; x.beginPath(); x.roundRect(0, 4, 128, 24, 12); x.fill();
+  x.globalCompositeOperation = 'destination-in';
+  const v = x.createLinearGradient(0, 0, 0, 32);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(.5, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = v; x.fillRect(0, 0, 128, 32); return texFrom(c);
+})();
+const sparkTex = (() => {
+  const c = canvas2d(32, 32), x = c.getContext('2d');
+  const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.3, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 32, 32); return texFrom(c);
+})();
+const sweepTex = (() => {
+  const c = canvas2d(256, 512), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 512);
+  x.globalCompositeOperation = 'destination-in';
+  const v = x.createLinearGradient(0, 0, 0, 512);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(.5, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = v; x.fillRect(0, 0, 256, 512); return texFrom(c);
+})();
+const cardGlowTex = (() => { // 9-slice: soft coloured halo around a rounded card
+  const c = canvas2d(128, 128), x = c.getContext('2d');
+  x.shadowColor = '#fff'; x.shadowBlur = 16; x.strokeStyle = '#fff'; x.lineWidth = 3;
+  x.beginPath(); x.roundRect(24, 24, 80, 80, 16); x.stroke();
+  x.shadowBlur = 0; x.lineWidth = 1.5; x.stroke(); return texFrom(c);
+})();
+const sweep = new PIXI.Sprite(sweepTex); sweep.anchor.set(.5); sweep.blendMode = 'add'; sweep.alpha = 0; sweep.tint = 0xe9e0ff;
+sweepLayer.addChild(sweep);
+
+// Polaroid frame with baked shadow; every tile is ONE sprite cut from a shared atlas,
+// so 1,500 tiles render in a handful of batched draw calls.
+const frameTpl = (() => {
+  const c = canvas2d(CELL, CELL), x = c.getContext('2d');
+  const o = (CELL - POL) / 2;
+  x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 7; x.shadowOffsetY = 3;
+  x.fillStyle = '#fbfaff'; x.beginPath(); x.roundRect(o, o, POL, POL, 4); x.fill();
+  return c;
+})();
+
+/* =====================================================================
+   4. Reading files: real folder, fallback file list, demo
+   ===================================================================== */
+const HAS_FSA = typeof window.showDirectoryPicker === 'function';
+
+function kindOf(ext) { return IMG_EXT.has(ext) ? 'image' : VID_EXT.has(ext) ? 'video' : 'other'; }
+function makeItem(id, name, size, lastModified, extra) {
+  const ext = extOf(name);
+  return Object.assign({ id, name, ext, size, lastModified, kind: kindOf(ext), thumb: null, decoded: false,
+    r: .5, g: .5, b: .5, bright: .5, aspect: 1, duration: NaN, date: null, look: 'everyday', isDup: false, hash: null }, extra);
+}
+function releaseItems() { for (const it of state.items) { if (it.thumb && it.thumb.close && !it.sharedThumb) it.thumb.close(); it.thumb = null; } state.items = []; }
+
+async function listFolder(dir) {
+  const handles = [];
+  for await (const h of dir.values()) {
+    // Only files directly inside the chosen folder; skip hidden files and our own undo log.
+    if (h.kind !== 'file' || h.name.startsWith('.') || h.name === LOG_NAME) continue;
+    handles.push(h);
+  }
+  const items = new Array(handles.length);
+  await pool(handles.map((h, i) => [h, i]), 16, async ([h, i]) => {
+    const f = await h.getFile();
+    items[i] = makeItem(i, h.name, f.size, f.lastModified, { handle: h, file: f });
+  });
+  return items.filter(Boolean);
+}
+
+async function pool(list, n, fn, onDone) {
+  let next = 0, done = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const x = list[next++];
+      try { await fn(x); } catch (e) { console.warn('[amiros]', e); }
+      done++; onDone && onDone(done, list.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, worker));
+}
+
+// Thumbnail + look analysis on a 96px centre crop
+function analyseCtx(ctx, it) {
+  const d = ctx.getImageData(0, 0, 96, 96).data;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+  it.r = r / n / 255; it.g = g / n / 255; it.b = b / n / 255;
+  it.bright = 0.299 * it.r + 0.587 * it.g + 0.114 * it.b;
+}
+function drawCrop(ctx, src, sw, sh) {
+  const s = Math.min(sw, sh);
+  ctx.drawImage(src, (sw - s) / 2, (sh - s) / 2, s, s, 0, 0, 96, 96);
+}
+async function analyseImage(it, keepThumb) {
+  if (window.exifr && EXIF_EXT.has(it.ext)) {
+    try { const ex = await exifr.parse(it.file, { pick: ['DateTimeOriginal'] }); if (ex && ex.DateTimeOriginal instanceof Date && !isNaN(ex.DateTimeOriginal)) it.date = ex.DateTimeOriginal; } catch (e) { /* no EXIF */ }
+  }
+  let bmp;
+  try { bmp = await createImageBitmap(it.file, { resizeWidth: 192, resizeQuality: 'medium' }); }
+  catch (e) { return; } // e.g. HEIC/RAW in Chrome → stays "Everyday", pale placeholder tile
+  it.decoded = true;
+  it.aspect = bmp.height / bmp.width;
+  const oc = new OffscreenCanvas(96, 96), ctx = oc.getContext('2d', { willReadFrequently: true });
+  drawCrop(ctx, bmp, bmp.width, bmp.height); bmp.close();
+  analyseCtx(ctx, it);
+  if (keepThumb) it.thumb = oc.transferToImageBitmap();
+}
+let videoSlots = 2; const videoWaiters = [];
+async function withVideoSlot(fn) {
+  if (videoSlots === 0) await new Promise(r => videoWaiters.push(r));
+  videoSlots--;
+  try { return await fn(); } finally { videoSlots++; const w = videoWaiters.shift(); w && w(); }
+}
+function probeVideo(it, keepThumb) {
+  return withVideoSlot(() => new Promise(resolve => {
+    const v = document.createElement('video');
+    v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+    const url = URL.createObjectURL(it.file);
+    let phase = 'meta', finished = false;
+    const finish = () => {
+      if (finished) return; finished = true; clearTimeout(to);
+      v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); resolve();
+    };
+    const to = setTimeout(finish, 8000);
+    const grab = () => { phase = 'frame'; v.currentTime = Math.min(1, isFinite(v.duration) ? v.duration / 2 : 1); };
+    v.onloadedmetadata = () => {
+      if (isFinite(v.duration) && v.duration > 0) { it.duration = v.duration; grab(); }
+      else { phase = 'dur'; v.currentTime = 1e7; } // some WebM files only reveal duration after a seek to the end
+    };
+    v.ondurationchange = () => { if (phase === 'dur' && isFinite(v.duration) && v.duration > 0) { it.duration = v.duration; grab(); } };
+    v.onseeked = () => {
+      if (phase === 'dur') { if (isFinite(v.duration)) { it.duration = v.duration; grab(); } return; }
+      if (phase !== 'frame' || !v.videoWidth) return finish();
+      try {
+        const oc = new OffscreenCanvas(96, 96), ctx = oc.getContext('2d', { willReadFrequently: true });
+        drawCrop(ctx, v, v.videoWidth, v.videoHeight); analyseCtx(ctx, it); it.decoded = true;
+        if (keepThumb) it.thumb = oc.transferToImageBitmap();
+      } catch (e) { /* frame not drawable */ }
+      finish();
+    };
+    v.onerror = finish;
+    v.src = url;
+  }));
+}
+
+async function hashItem(it) {
+  const f = it.file, MB4 = 4 * 1024 * 1024;
+  let buf;
+  if (f.size > 8 * 1024 * 1024) { // first + last 4 MB, plus the size, for large files
+    const a = new Uint8Array(await f.slice(0, MB4).arrayBuffer()), z = new Uint8Array(await f.slice(f.size - MB4).arrayBuffer());
+    const s = new TextEncoder().encode(':' + f.size);
+    buf = new Uint8Array(a.length + z.length + s.length); buf.set(a); buf.set(z, a.length); buf.set(s, a.length + z.length);
+  } else buf = await f.arrayBuffer();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  it.hash = Array.from(h, x => x.toString(16).padStart(2, '0')).join('');
+}
+function markDuplicates(items) {
+  const byHash = new Map();
+  for (const it of items) { if (!it.hash) continue; (byHash.get(it.hash) || byHash.set(it.hash, []).get(it.hash)).push(it); }
+  for (const group of byHash.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name)); // shortest name is the original
+    group.forEach((it, i) => { it.isDup = i > 0; it.dupOf = i > 0 ? group[0].name : null; });
+  }
+}
+
+function lookCategory(it) {
+  if (it.kind === 'video') return !isFinite(it.duration) ? 'broll' : it.duration < 10 ? 'quick' : it.duration <= 60 ? 'broll' : 'long';
+  if (it.kind !== 'image') return 'docs';
+  if (/screen ?shot|screenshot|scrnshot|צילום[ _-]?מסך/i.test(it.name)) return 'screens';
+  if (it.ext === 'png' && it.aspect >= 1.7 && it.aspect <= 2.4) return 'screens';
+  if (!it.decoded) return 'everyday';
+  const { r, g, b, bright } = it;
+  if (bright < 0.3) return 'night';
+  if (r > b * 1.25 && r - b > 0.12 && r >= g) return 'sunsets';
+  if (b > r + 0.04 && b >= g - 0.03) return 'skysea';
+  if (g > r + 0.02 && g > b + 0.02) return 'nature';
+  if (b > r + 0.04) return 'skysea';
+  return 'everyday';
+}
+
+let readToken = 0;
+async function ingest(items, sourceLabel) {
+  const token = ++readToken;
+  state.busy = true; updateButtons();
+  hideHint(); closePanel();
+  const total = items.length;
+  setStatus(L().reading(0, fmt(total)));
+  showReadBar(0);
+  let lastUi = 0;
+  const progress = (fn) => (d, n) => { const now = performance.now(); if (now - lastUi > 60 || d === n) { lastUi = now; setStatus(fn(fmt(d), fmt(n))); showReadBar(d / n); } };
+  let kept = 0;
+  await pool(items, 6, async it => {
+    if (token !== readToken) return;
+    const keep = kept < KEEP_THUMBS; if (keep && it.kind !== 'other') kept++;
+    if (it.kind === 'image') await analyseImage(it, keep);
+    else if (it.kind === 'video') await probeVideo(it, keep);
+  }, progress(L().reading));
+  if (token !== readToken) return;
+  // Duplicates: only files that share a byte size are hashed.
+  const bySize = new Map();
+  for (const it of items) (bySize.get(it.size) || bySize.set(it.size, []).get(it.size)).push(it);
+  const toHash = [...bySize.values()].filter(g => g.length > 1 && g[0].size > 0).flat();
+  if (toHash.length) {
+    setStatus(L().hashing(0, fmt(toHash.length))); showReadBar(0);
+    await pool(toHash, 4, hashItem, progress(L().hashing));
+  }
+  if (token !== readToken) return;
+  markDuplicates(items);
+  for (const it of items) it.look = lookCategory(it);
+  hideReadBar();
+  state.items = items; state.busy = false; state.organised = false;
+  if (!items.length) { setStatus(L().empty); buildPlan(); updateButtons(); showHint(); return; }
+  buildPlan();
+  playFromStart(false);
+  updateButtons();
+}
+
+async function openFolder(dir) {
+  releaseItems(); state.source = { type: 'fs', dir }; state.prevLog = null;
+  setFolderTitle(dir.name);
+  rememberHandle(dir);
+  let items;
+  try { items = await listFolder(dir); } catch (e) { setStatus(L().errGeneric(e.message || e)); return; }
+  try { state.prevLog = await readLog(dir); } catch (e) { state.prevLog = null; }
+  await ingest(items);
+  if (state.prevLog && logDoneCount(state.prevLog) > 0) openPanel('prev');
+}
+async function openFileList(files, name) { // Safari/Firefox: animation only
+  releaseItems(); state.source = { type: 'files' }; state.prevLog = null;
+  setFolderTitle(name || L().defaultFolder);
+  const items = files.filter(f => !f.name.startsWith('.')).map((f, i) => makeItem(i, f.name, f.size, f.lastModified, { file: f }));
+  await ingest(items);
+}
+
+/* ---------- Demo: ~600 procedural photos ---------- */
+function paint(kind, x, r) {
+  const W = 96, pick = a => a[Math.floor(r() * a.length)];
+  const lin = (stops, y0 = 0, y1 = W) => { const g = x.createLinearGradient(0, y0, 0, y1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; };
+  if (kind === 'sunsets') {
+    x.fillStyle = lin([pick(['#2b1055', '#3a1c71', '#4a1a5e']), pick(['#d7385e', '#e8505b', '#ee5a6f']), '#f9a03f', '#fbd786']); x.fillRect(0, 0, W, W);
+    x.fillStyle = 'rgba(255,236,170,.95)'; x.beginPath(); x.arc(18 + r() * 60, 52 + r() * 10, 9 + r() * 9, 0, 7); x.fill();
+    x.fillStyle = 'rgba(70,20,60,.55)'; x.fillRect(0, 68 + r() * 6, W, 40);
+    x.fillStyle = 'rgba(255,200,120,.5)'; for (let i = 0; i < 5; i++) x.fillRect(30 + r() * 30, 74 + i * 4, 10 + r() * 20, 1.5);
+  } else if (kind === 'night') {
+    x.fillStyle = lin(['#02020f', pick(['#141438', '#1a1033', '#0b1a33'])]); x.fillRect(0, 0, W, W);
+    x.fillStyle = '#fff'; for (let i = 0; i < 26; i++) { x.globalAlpha = .3 + r() * .7; x.fillRect(r() * W, r() * 60, 1.2, 1.2); }
+    x.globalAlpha = 1;
+    if (r() > .4) { x.fillStyle = '#f5f1d6'; x.beginPath(); x.arc(20 + r() * 56, 18 + r() * 14, 6, 0, 7); x.fill(); }
+    x.fillStyle = '#07070f'; for (let i = 0; i < 9; i++) { const h = 14 + r() * 30; x.fillRect(i * 11, W - h, 10, h); }
+    x.fillStyle = 'rgba(255,200,90,.85)'; for (let i = 0; i < 18; i++) x.fillRect(r() * W, 70 + r() * 24, 1.6, 1.6);
+  } else if (kind === 'skysea') {
+    const hz = 38 + r() * 18;
+    x.fillStyle = lin([pick(['#3d8bfd', '#4facfe', '#5aa9e6']), '#bfe6ff'], 0, hz); x.fillRect(0, 0, W, hz);
+    x.fillStyle = lin([pick(['#0c6fb0', '#1279b8', '#0a5d9a']), '#073b6b'], hz, W); x.fillRect(0, hz, W, W - hz);
+    x.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 3; i++) { x.beginPath(); x.ellipse(r() * W, 8 + r() * (hz - 16), 10 + r() * 12, 4 + r() * 3, 0, 0, 7); x.fill(); }
+    x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 10; i++) x.fillRect(r() * W, hz + 4 + r() * (W - hz), 8 + r() * 10, 1);
+  } else if (kind === 'nature') {
+    x.fillStyle = lin(['#dcefb5', '#b6dc8a'], 0, 40); x.fillRect(0, 0, W, W);
+    const hills = ['#8cc152', '#5a9e3c', '#3a7d2c', '#285e22'];
+    hills.forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, W); const y = 34 + i * 14 + r() * 8; x.lineTo(0, y); x.quadraticCurveTo(W * r(), y - 18 - r() * 12, W, y + (r() - .5) * 10); x.lineTo(W, W); x.fill(); });
+    x.fillStyle = '#1d4a1a'; for (let i = 0; i < 6; i++) { const tx = r() * W, ty = 50 + r() * 30; x.beginPath(); x.moveTo(tx, ty - 16); x.lineTo(tx - 6, ty); x.lineTo(tx + 6, ty); x.fill(); }
+  } else if (kind === 'screens') {
+    x.fillStyle = pick(['#f4f4f7', '#ffffff', '#eef1f6']); x.fillRect(0, 0, W, W);
+    x.fillStyle = '#111'; x.fillRect(0, 0, W, 7);
+    x.fillStyle = pick(['#5b5bf7', '#25d366', '#0a84ff', '#ff3b5c']); x.fillRect(0, 7, W, 13);
+    for (let i = 0; i < 6; i++) { const mine = r() > .5; x.fillStyle = mine ? '#d9f7c8' : '#e3e5ea'; const w = 30 + r() * 34; x.beginPath(); x.roundRect(mine ? W - w - 6 : 6, 26 + i * 11, w, 8, 4); x.fill(); }
+  } else { // everyday: neutral rooms, tables, objects
+    x.fillStyle = pick(['#b8b2a9', '#9aa0a6', '#c7c3bd', '#a8a39c', '#8f9296', '#bdb9b3']); x.fillRect(0, 0, W, W);
+    x.fillStyle = pick(['#7d7570', '#6f6a66', '#8a8580', '#5e5c5a']); x.fillRect(0, 58 + r() * 12, W, 40);
+    for (let i = 0; i < 3; i++) { x.fillStyle = `hsl(${Math.floor(r() * 360)},${25 + r() * 25}%,${40 + r() * 25}%)`; x.beginPath(); x.roundRect(10 + r() * 66, 38 + r() * 26, 10 + r() * 14, 12 + r() * 16, 3); x.fill(); }
+    x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(60 + r() * 20, 6, 22, 30);
+  }
+}
+function startDemo(mult = 1) {
+  readToken++; releaseItems(); closePanel();
+  state.source = { type: 'demo' }; state.prevLog = null; state.organised = false;
+  setFolderTitle(state.lang === 'he' ? 'הדמו' : 'Demo');
+  const r = rng(20261110);
+  const plan0 = [['sunsets', 92], ['night', 78], ['skysea', 90], ['nature', 98], ['screens', 58], ['everyday', 92]];
+  const items = []; let id = 0, img = 4100;
+  const now = Date.now(), span = 1000 * 60 * 60 * 24 * 330; // under a year, so "By date" shows month cards
+  const dateFor = () => new Date(now - Math.pow(r(), 1.6) * span);
+  for (const [kind, n0] of plan0) {
+    const n = Math.round(n0 * mult);
+    for (let i = 0; i < n; i++) {
+      const oc = new OffscreenCanvas(96, 96), ctx = oc.getContext('2d', { willReadFrequently: true });
+      paint(kind, ctx, r);
+      const d = dateFor();
+      const name = kind === 'screens' ? `Screenshot_${d.toISOString().slice(0, 10).replace(/-/g, '')}-${String(1000 + i)}.png` : `IMG_${img++}.JPG`;
+      const it = makeItem(id++, name, Math.round((kind === 'screens' ? .4 : 1.8) * 1048576 * (0.6 + r() * 2.4)), d.getTime(),
+        { decoded: true, aspect: kind === 'screens' ? 2.16 : (r() > .7 ? 1.33 : .75), date: d, hash: 'demo-' + id });
+      analyseCtx(ctx, it); it.thumb = oc.transferToImageBitmap();
+      items.push(it);
+    }
+  }
+  const vids = [3, 5, 7, 8, 4, 9, 6, 2, 12, 18, 25, 33, 41, 52, 58, 14, 22, 75, 95, 140, 210, 66, 88, 9, 6, 3, 31, 47, 120, 7, 5, 16, 28, 61, 180, 4, 8, 11, 19, 72];
+  const vidList = Array.from({ length: Math.round(vids.length * mult) }, (_, i) => vids[i % vids.length]);
+  vidList.forEach((dur, i) => {
+    const oc = new OffscreenCanvas(96, 96), ctx = oc.getContext('2d', { willReadFrequently: true });
+    paint(['sunsets', 'skysea', 'nature', 'everyday', 'night'][i % 5], ctx, r);
+    const d = dateFor();
+    const it = makeItem(id++, `VID_${d.toISOString().slice(0, 10).replace(/-/g, '')}_${100 + i}.mp4`, Math.round(dur * 1048576 * (1.5 + r() * 3)), d.getTime(),
+      { decoded: true, duration: dur, date: d, hash: 'demo-' + id });
+    analyseCtx(ctx, it); it.thumb = oc.transferToImageBitmap(); items.push(it);
+  });
+  const docs = ['pdf', 'docx', 'xlsx', 'zip', 'txt', 'pptx', 'csv', 'pdf', 'pdf', 'key', 'pages', 'json'];
+  for (let i = 0; i < Math.round(26 * mult); i++) {
+    const ext = docs[i % docs.length], d = dateFor();
+    items.push(makeItem(id++, `${['invoice', 'notes', 'boarding-pass', 'budget', 'contract', 'menu', 'receipt'][i % 7]}-${i + 1}.${ext}`, Math.round(80000 + r() * 900000), d.getTime(), { date: d, hash: 'demo-' + id }));
+  }
+  // Duplicates: exact copies of some photos (same bytes → same hash); the longer name is the copy
+  const photos = items.filter(it => it.kind === 'image');
+  for (let i = 0; i < Math.round(28 * mult); i++) {
+    const src = photos[Math.floor(r() * photos.length)];
+    const base = src.name.replace(/\.[^.]+$/, '');
+    items.push(Object.assign(makeItem(id++, `${base} (${1 + (i % 2)}).${src.name.split('.').pop()}`, src.size, src.lastModified), {
+      decoded: true, aspect: src.aspect, date: src.date, hash: src.hash, thumb: src.thumb, sharedThumb: true, r: src.r, g: src.g, b: src.b, bright: src.bright,
+    }));
+  }
+  // shuffle so the pile mixes everything
+  for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
+  items.forEach((it, i) => it.id = i);
+  markDuplicates(items);
+  for (const it of items) it.look = lookCategory(it);
+  state.items = items; state.busy = false;
+  hideHint(); hideReadBar();
+  buildPlan(); playFromStart(false); updateButtons();
+}
+
+/* =====================================================================
+   5. Categories + destination folders
+   ===================================================================== */
+function dateOf(it) { return it.date || new Date(it.lastModified || Date.now()); }
+function destPath(it, mode = state.mode, lang = state.lang) {
+  const S = STR[lang];
+  if (it.isDup) return [S.cats.dups];
+  if (it.kind === 'other') return [S.cats.docs];
+  if (mode === 'date') {
+    const d = dateOf(it), m = d.getMonth();
+    return [String(d.getFullYear()), `${String(m + 1).padStart(2, '0')} - ${MONTHS[lang][m]}`];
+  }
+  const cat = LOOK_CATS.find(c => c.key === it.look);
+  return [S.groups[cat.group], S.cats[cat.key]];
+}
+function makeCards(items) {
+  if (state.mode === 'look') {
+    const cards = LOOK_CATS.map(c => ({ ...c, label: () => L().cats[c.key], files: [] }));
+    const by = Object.fromEntries(cards.map(c => [c.key, c]));
+    for (const it of items) by[it.isDup ? 'dups' : it.kind === 'other' ? 'docs' : it.look].files.push(it);
+    return cards;
+  }
+  // By date: one card per month (per year when there are too many months to show)
+  const media = items.filter(it => !it.isDup && it.kind !== 'other');
+  const months = new Map();
+  for (const it of media) { const d = dateOf(it); const k = d.getFullYear() * 100 + d.getMonth(); (months.get(k) || months.set(k, []).get(k)).push(it); }
+  const keys = [...months.keys()].sort((a, b) => a - b);
+  let cards;
+  if (keys.length <= 16) {
+    cards = keys.map(k => { const y = Math.floor(k / 100), m = k % 100; return { key: 'm' + k, color: MONTH_COLORS[m], files: months.get(k), label: () => `${MONTHS[state.lang][m]} ${y}` }; });
+  } else {
+    const years = new Map();
+    for (const k of keys) { const y = Math.floor(k / 100); (years.get(y) || years.set(y, []).get(y)).push(...months.get(k)); }
+    cards = [...years.keys()].sort().map((y, i) => ({ key: 'y' + y, color: MONTH_COLORS[(i * 5) % 12], files: years.get(y), label: () => String(y) }));
+  }
+  const half = Math.ceil((cards.length + 2) / 2);
+  cards.forEach((c, i) => c.side = i < half ? 'a' : 'b');
+  const dupC = { key: 'dups', side: 'b', color: 0xfacc15, files: items.filter(it => it.isDup), label: () => L().cats.dups };
+  const docC = { key: 'docs', side: 'b', color: 0x94a3b8, files: items.filter(it => !it.isDup && it.kind === 'other'), label: () => L().cats.docs };
+  return [...cards, dupC, docC];
+}
+
+/* =====================================================================
+   6. Layout (cards on both sides, pile in the centre)
+   ===================================================================== */
+function fitGrid(n, w, h) {
+  if (n <= 0 || w <= 0 || h <= 0) return { cell: Math.max(4, Math.min(w, h, 40)), cols: 1 };
+  let best = { cell: 0, cols: 1 };
+  for (let cols = 1; cols <= n; cols++) {
+    const cell = Math.min(w / cols, h / Math.ceil(n / cols));
+    if (cell > best.cell) best = { cell, cols };
+    if (w / cols < best.cell) break;
+  }
+  best.cell = Math.min(best.cell, 64);
+  best.cols = Math.max(1, Math.min(best.cols, Math.floor(w / best.cell)));
+  return best;
+}
+function stackColumn(cards, r) {
+  if (!cards.length) return;
+  const gap = 10, minH = 58;
+  let sub = 1; while (sub < 4 && Math.ceil(cards.length / sub) * (minH + gap) > r.h) sub++;
+  const per = Math.ceil(cards.length / sub), cw = (r.w - gap * (sub - 1)) / sub;
+  for (let s = 0; s < sub; s++) {
+    const col = cards.slice(s * per, (s + 1) * per); if (!col.length) continue;
+    const weights = col.map(c => c.animCount ? 0.8 + Math.sqrt(c.animCount) : 0.35);
+    const sumW = weights.reduce((a, b) => a + b, 0);
+    const minEach = Math.min(minH, (r.h - gap * (col.length - 1)) / col.length);
+    const free = Math.max(0, r.h - gap * (col.length - 1) - minEach * col.length);
+    let y = r.y;
+    const x = state.lang === 'he' ? r.x + r.w - (s + 1) * cw - s * gap : r.x + s * (cw + gap);
+    col.forEach((c, i) => { const h = minEach + free * weights[i] / sumW; c.rect = { x, y, w: cw, h }; y += h + gap; });
+  }
+}
+function gridBand(cards, r) {
+  if (!cards.length) return;
+  const gap = 8, rows = cards.length > 4 ? 2 : 1, cols = Math.ceil(cards.length / rows);
+  const cw = (r.w - gap * (cols - 1)) / cols, ch = (r.h - gap * (rows - 1)) / rows;
+  cards.forEach((c, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const x = state.lang === 'he' ? r.x + r.w - (col + 1) * cw - col * gap : r.x + col * (cw + gap);
+    c.rect = { x, y: r.y + row * (ch + gap), w: cw, h: ch };
+  });
+}
+function computeLayout(cards) {
+  const W = innerWidth, H = innerHeight;
+  const hdrB = $('hdr').getBoundingClientRect().bottom;
+  const st = { x: 16, y: hdrB + 14, w: W - 32, h: Math.max(220, H - hdrB - 14 - 96) };
+  const A = cards.filter(c => c.side === 'a'), B = cards.filter(c => c.side === 'b');
+  const rtl = state.lang === 'he';
+  let pile;
+  if (W >= 860) {
+    const sideW = clamp(st.w * 0.28, 210, 440);
+    const left = { x: st.x, y: st.y, w: sideW, h: st.h }, right = { x: st.x + st.w - sideW, y: st.y, w: sideW, h: st.h };
+    stackColumn(A, rtl ? right : left); stackColumn(B, rtl ? left : right);
+    const cw = st.w - 2 * sideW - 40;
+    pile = { cx: W / 2, cy: st.y + st.h / 2 - 8, R: Math.max(60, Math.min(cw, st.h - 40) / 2 * 0.9) };
+  } else {
+    const bandH = st.h * 0.3;
+    gridBand(A, { x: st.x, y: st.y, w: st.w, h: bandH });
+    gridBand(B, { x: st.x, y: st.y + st.h - bandH, w: st.w, h: bandH });
+    pile = { cx: W / 2, cy: st.y + st.h / 2, R: Math.max(50, Math.min(st.w, st.h - 2 * bandH - 30) / 2 * 0.92) };
+  }
+  for (const c of cards) {
+    const compact = c.rect.h < 70;
+    c.compact = compact;
+    const top = compact ? 24 : 32, inset = compact ? 6 : 10;
+    c.grid = { x: c.rect.x + inset, y: c.rect.y + top, w: c.rect.w - inset * 2, h: Math.max(4, c.rect.h - top - inset) };
+    c.fit = fitGrid(c.animCount, c.grid.w, c.grid.h);
+  }
+  return pile;
+}
+function slotWorld(c, j) {
+  const { cell, cols } = c.fit, col = j % cols, row = Math.floor(j / cols);
+  const x = state.lang === 'he' ? c.grid.x + c.grid.w - (col + 0.5) * cell : c.grid.x + (col + 0.5) * cell;
+  return { x, y: c.grid.y + (row + 0.5) * cell, size: cell * 0.9 };
+}
+
+/* =====================================================================
+   7. Building the plan: cards, tiles, atlas, sprites
+   ===================================================================== */
+function bakeTile(ctx, ox, oy, it) {
+  ctx.drawImage(frameTpl, ox, oy);
+  const x = ox + PAD, y = oy + PAD;
+  if (it.kind === 'other') {
+    ctx.fillStyle = '#ebe6f8'; ctx.fillRect(x, y, PH, PH);
+    ctx.fillStyle = '#d4cbef'; ctx.beginPath(); ctx.moveTo(x + PH - 22, y); ctx.lineTo(x + PH, y + 22); ctx.lineTo(x + PH - 22, y + 22); ctx.fill();
+    ctx.fillStyle = '#5b4b8a'; ctx.font = '900 24px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText((it.ext || 'FILE').toUpperCase().slice(0, 4), x + PH / 2, y + PH / 2 + 4);
+    return;
+  }
+  if (it.thumb) ctx.drawImage(it.thumb, x, y, PH, PH);
+  else {
+    const g = ctx.createLinearGradient(x, y, x, y + PH);
+    const base = `rgb(${it.r * 255 | 0},${it.g * 255 | 0},${it.b * 255 | 0})`;
+    g.addColorStop(0, it.decoded ? base : '#4a4466'); g.addColorStop(1, it.decoded ? '#1f1a33' : '#2a2540');
+    ctx.fillStyle = g; ctx.fillRect(x, y, PH, PH);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '700 18px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText((it.ext || '').toUpperCase().slice(0, 4), x + PH / 2, y + PH / 2);
+  }
+  if (it.kind === 'video') {
+    const g = ctx.createLinearGradient(0, y + PH * .55, 0, y + PH);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = g; ctx.fillRect(x, y + PH * .55, PH, PH * .45);
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc(x + PH / 2, y + PH / 2, 17, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x + PH / 2 - 6, y + PH / 2 - 9); ctx.lineTo(x + PH / 2 + 10, y + PH / 2); ctx.lineTo(x + PH / 2 - 6, y + PH / 2 + 9); ctx.fill();
+    if (isFinite(it.duration)) {
+      const s = Math.round(it.duration), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      ctx.font = '700 13px Rubik, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, x + PH - 6, y + PH - 6);
+    }
+  }
+  if (it.isDup) { ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(x + PH - 9, y + 9, 6, 0, 7); ctx.fill(); }
+}
+
+function destroyPlan() {
+  if (master) { master.kill(); master = null; }
+  stopIdleBreath();
+  for (const ch of [...tileLayer.removeChildren(), ...ghostLayer.removeChildren(), ...sparkLayer.removeChildren()]) ch.destroy();
+  for (const ch of cardsLayer.removeChildren()) ch.destroy();
+  if (plan && plan.atlases) for (const t of plan.atlases) t.destroy(true);
+  plan = null;
+  breath.rotation = 0; breath.scale.set(1); pileGroup.rotation = 0; pileGroup.scale.set(1); world.scale.set(1); sweep.alpha = 0;
+}
+
+function buildPlan() {
+  destroyPlan();
+  const items = state.items;
+  const cards = makeCards(items);
+  // Choose which files get an animated tile (all of them up to 1,500, proportional sample above)
+  const total = items.length;
+  for (const c of cards) {
+    c.trueCount = c.files.length;
+    let q = total <= MAX_TILES ? c.files.length : Math.max(c.files.length ? 1 : 0, Math.round(c.files.length * MAX_TILES / total));
+    c.quota = q;
+  }
+  let sum = cards.reduce((a, c) => a + c.quota, 0);
+  while (sum > MAX_TILES) { const big = cards.reduce((a, c) => c.quota > a.quota ? c : a); big.quota--; sum--; }
+  const tiles = [];
+  for (const c of cards) {
+    c.animCount = c.quota; c.landTimes = []; c.tiles = [];
+    const step = c.files.length / Math.max(1, c.quota);
+    for (let k = 0; k < c.quota; k++) { const t = { item: c.files[Math.floor(k * step)], card: c }; tiles.push(t); c.tiles.push(t); }
+  }
+  const pile = computeLayout(cards);
+  // Cards (glass panel + halo) on the canvas; text labels in the DOM
+  for (const c of cards) {
+    const { x, y, w, h } = c.rect, rad = c.compact ? 12 : 16;
+    const glow = new PIXI.NineSliceSprite({ texture: cardGlowTex, leftWidth: 40, topWidth: 40, rightWidth: 40, bottomWidth: 40 });
+    glow.x = x - 24; glow.y = y - 24; glow.width = w + 48; glow.height = h + 48; glow.tint = c.color; glow.alpha = 0; glow.blendMode = 'add';
+    const g = new PIXI.Graphics();
+    g.roundRect(x, y, w, h, rad).fill({ color: 0x17122e, alpha: 0.78 }).stroke({ width: 1, color: 0xffffff, alpha: 0.08 });
+    g.roundRect(x + 1, y + 1, w - 2, Math.min(28, h / 2), rad - 1).fill({ color: 0xffffff, alpha: 0.025 });
+    if (c.grid.h > 6) g.roundRect(c.grid.x - 2, c.grid.y - 2, c.grid.w + 4, c.grid.h + 4, 8).fill({ color: 0x000000, alpha: 0.16 });
+    const edge = new PIXI.Graphics(); edge.roundRect(x, y, w, h, rad).stroke({ width: 1.5, color: c.color, alpha: 1 }); edge.alpha = 0;
+    cardsLayer.addChild(glow, g, edge);
+    c.glowSprite = glow; c.edge = edge; c.pulse = 0; c.shown = -1; c.pillScale = 1;
+  }
+  buildLabels(cards); lastWorldScale = -1;
+  placeStatus(pile);
+  const p = { cards, tiles, pile, atlases: [], sparks: [], readyAt: T_SCAN, sortAt: T_SCAN + T_ANT, finaleAt: T_SCAN + T_ANT + T_SORT, total };
+  plan = p;
+  hintPosition(pile);
+  if (!tiles.length) return;
+
+  // Pile: phyllotaxis spiral, shuffled so categories mix
+  const r = rng(total * 7919 + 17);
+  const order = tiles.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const N = tiles.length, c0 = pile.R / Math.sqrt(N + 0.5);
+  const pileSize = clamp(c0 * 2.05, 16, 112);
+  const pileTiles = order.map(i => tiles[i]);
+  pileTiles.forEach((t, i) => {
+    const rad = c0 * Math.sqrt(i + 0.5), th = i * 2.399963;
+    t.px = rad * Math.cos(th); t.py = rad * Math.sin(th); t.tilt = (r() - 0.5) * 0.42; t.pileIndex = i;
+    t.pScale = pileSize / POL;
+  });
+  breath.position.set(pile.cx, pile.cy);
+  // Atlas: bake every animated tile once
+  const nAtlas = Math.ceil(N / PER_ATLAS);
+  for (let a = 0; a < nAtlas; a++) {
+    const cv = canvas2d(ATLAS, ATLAS), ctx = cv.getContext('2d');
+    for (let k = a * PER_ATLAS; k < Math.min(N, (a + 1) * PER_ATLAS); k++) {
+      const local = k - a * PER_ATLAS;
+      bakeTile(ctx, (local % PER_ROW) * CELL, Math.floor(local / PER_ROW) * CELL, pileTiles[k].item);
+    }
+    let src;
+    try { src = new PIXI.CanvasSource({ resource: cv, autoGenerateMipmaps: true }); } catch (e) { src = PIXI.Texture.from(cv).source; }
+    p.atlases.push(src);
+  }
+  pileTiles.forEach((t, k) => {
+    const a = Math.floor(k / PER_ATLAS), local = k - a * PER_ATLAS;
+    const tex = new PIXI.Texture({ source: p.atlases[a], frame: new PIXI.Rectangle((local % PER_ROW) * CELL, Math.floor(local / PER_ROW) * CELL, CELL, CELL) });
+    const sp = new PIXI.Sprite(tex); sp.anchor.set(0.5); sp.position.set(t.px, t.py); sp.rotation = t.tilt; sp.scale.set(0); sp.alpha = 0;
+    tileLayer.addChild(sp); t.sp = sp;
+    const gh = new PIXI.Sprite(streakTex); gh.anchor.set(1, 0.5); gh.visible = false; gh.alpha = 0;
+    gh.tint = (Math.round(t.item.r * 255) << 16) | (Math.round(t.item.g * 255) << 8) | Math.round(t.item.b * 255) || 0xffffff;
+    ghostLayer.addChild(gh); t.ghost = gh;
+  });
+  p.pileTiles = pileTiles; p.pileSize = pileSize;
+  buildTimelines(p);
+}
+
+/* =====================================================================
+   8. Timelines: scan → anticipation → sort → finale
+   ===================================================================== */
+const trickle = CustomEase.create('amirosTrickle', 'M0,0 C0.08,0.42 0.38,0.88 1,1'); // stagger: a trickle that becomes a rush
+CustomEase.create('amirosFlight', 'M0,0 C0.32,0 0.18,1 1,1');
+const statsProxy = { p: 0 };
+
+function buildTimelines(p) {
+  const { pileTiles, cards, pile } = p, N = pileTiles.length;
+  const r = rng(N * 31 + 7);
+  const R0 = reduceMotion ? 0 : 0.07; // pile rotation reached at the end of the scan
+  const totals = statTotals();
+
+  /* ---- scan ---- */
+  const scan = gsap.timeline();
+  scan.fromTo(statsProxy, { p: 0 }, { p: 1, duration: reduceMotion ? 0.3 : 1.7, ease: 'power2.out', onUpdate: () => setStats(statsProxy.p, totals) }, 0.1);
+  const scanCount = { v: 0 };
+  scan.fromTo(scanCount, { v: 0 }, { v: 1, duration: T_SCAN - 0.3, ease: 'none', onUpdate: () => {
+    if (!state.organisingUi) setStatus(L().scanning(fmt(scanCount.v * p.total), fmt(p.total)));
+  } }, 0);
+  if (reduceMotion) {
+    pileTiles.forEach(t => { scan.fromTo(t.sp, { alpha: 0 }, { alpha: 1, duration: 0.6 }, 0.2); scan.fromTo(t.sp.scale, { x: t.pScale, y: t.pScale }, { x: t.pScale, y: t.pScale, duration: 0.01 }, 0); });
+  } else {
+    pileTiles.forEach((t, i) => {
+      const at = 1.65 * Math.pow(i / Math.max(1, N - 1), 0.85);
+      scan.fromTo(t.sp.scale, { x: 0, y: 0 }, { x: t.pScale, y: t.pScale, duration: 0.55, ease: 'back.out(2)' }, at);
+      scan.fromTo(t.sp, { alpha: 0, rotation: t.tilt + (r() - 0.5) * 0.9 }, { alpha: 1, rotation: t.tilt, duration: 0.45, ease: 'power2.out' }, at);
+    });
+    scan.fromTo(pileGroup, { rotation: 0 }, { rotation: R0, duration: T_SCAN, ease: 'none' }, 0);
+    scan.fromTo(pileGroup.scale, { x: 1, y: 1 }, { x: 1.025, y: 1.025, duration: T_SCAN / 2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0);
+    const span = pile.R * 1.5;
+    sweep.width = pile.R * 0.9; sweep.height = pile.R * 2.6; sweep.rotation = 0.38;
+    scan.fromTo(sweep, { x: -span, alpha: 0 }, { x: span, duration: 1.3, ease: 'power1.inOut' }, 0.95);
+    scan.to(sweep, { alpha: 0.32, duration: 0.35, ease: 'power1.out' }, 0.95);
+    scan.to(sweep, { alpha: 0, duration: 0.45, ease: 'power1.in' }, 1.8);
+  }
+  scan.set({}, {}, T_SCAN);
+
+  /* ---- anticipation: the pile takes a breath ---- */
+  const ant = gsap.timeline({ onStart: () => { state.sortStartedAt = performance.now(); } });
+  if (!reduceMotion) {
+    ant.to(pileGroup.scale, { x: 0.96, y: 0.96, duration: 0.22, ease: 'power2.in' })
+       .to(pileGroup.scale, { x: 1, y: 1, duration: 0.18, ease: 'back.out(3)' });
+  }
+  ant.set({}, {}, T_ANT);
+
+  /* ---- sort ---- */
+  const sort = gsap.timeline();
+  const cosR = Math.cos(-R0), sinR = Math.sin(-R0);
+  const toLocal = (wx, wy) => { const dx = wx - pile.cx, dy = wy - pile.cy; return { x: dx * cosR - dy * sinR, y: dx * sinR + dy * cosR }; };
+  const toWorld = (lx, ly) => { const c = Math.cos(R0), s = Math.sin(R0); return { x: pile.cx + lx * c - ly * s, y: pile.cy + lx * s + ly * c }; };
+  const launchOrder = [...pileTiles].reverse(); // outer ring peels off first
+  const slotCounter = new Map(cards.map(c => [c, 0]));
+  const sparkStride = Math.max(1, Math.ceil(N / 280));
+  launchOrder.forEach((t, k) => {
+    const u = N > 1 ? k / (N - 1) : 0;
+    const j = slotCounter.get(t.card); slotCounter.set(t.card, j + 1);
+    const slot = slotWorld(t.card, j);
+    const end = toLocal(slot.x, slot.y), sEnd = slot.size / POL;
+    if (reduceMotion) {
+      const at = 0.15 + u * 0.5;
+      t.launch = at; t.land = at + 0.45;
+      sort.to(t.sp, { alpha: 0, duration: 0.2 }, at);
+      sort.set(t.sp, { x: end.x, y: end.y, rotation: -R0 }, at + 0.2);
+      sort.set(t.sp.scale, { x: sEnd, y: sEnd }, at + 0.2);
+      sort.to(t.sp, { alpha: 1, duration: 0.25 }, at + 0.2);
+    } else {
+      const launch = 4.7 * trickle(u), dur = 0.95 - 0.35 * u, land = launch + dur;
+      t.launch = launch; t.land = land;
+      const s0 = toWorld(t.px, t.py), s3 = slot;
+      const dx = s3.x - s0.x, dy = s3.y - s0.y, dist = Math.hypot(dx, dy) || 1;
+      let nx = -dy / dist, ny = dx / dist; if (ny > 0) { nx = -nx; ny = -ny; } // bulge upwards
+      const bend = dist * (0.16 + r() * 0.22);
+      const c1 = toLocal(s0.x + dx * 0.25 + nx * bend, s0.y + dy * 0.25 + ny * bend - dist * 0.1);
+      const c2 = toLocal(s0.x + dx * 0.72 + nx * bend * 0.5, s0.y + dy * 0.72 + ny * bend * 0.5);
+      sort.to(t.sp, { duration: dur, ease: 'amirosFlight', rotation: -R0,
+        motionPath: { path: [{ x: t.px, y: t.py }, c1, c2, end], type: 'cubic' } }, launch);
+      sort.to(t.sp.scale, { x: sEnd, y: sEnd, duration: dur, ease: 'power2.inOut' }, launch);
+      sort.to(t.sp.scale, { x: sEnd * 1.24, y: sEnd * 0.78, duration: 0.06, ease: 'power1.out' }, land);
+      sort.to(t.sp.scale, { x: sEnd, y: sEnd, duration: 0.34, ease: 'elastic.out(1.1,0.42)' }, land + 0.06);
+      if (k % sparkStride === 0) {
+        const n = 3 + Math.floor(r() * 4);
+        for (let q = 0; q < n; q++) {
+          const s = new PIXI.Sprite(sparkTex); s.anchor.set(0.5); s.blendMode = 'add'; s.tint = r() > 0.4 ? t.card.color : 0xffffff;
+          s.x = slot.x; s.y = slot.y; s.visible = false; s.baseScale = (3 + r() * 4) / 32;
+          s.t0 = land; s.dur = 0.5 + r() * 0.25;
+          sparkLayer.addChild(s); p.sparks.push(s);
+          sort.to(s, { physics2D: { velocity: 70 + r() * 130, angle: -90 + (r() - 0.5) * 170, gravity: 320 }, duration: s.dur, ease: 'none' }, land);
+        }
+      }
+    }
+    t.card.landTimes.push(t.land);
+  });
+  for (const c of cards) c.landTimes.sort((a, b) => a - b);
+  if (!reduceMotion) sort.fromTo(world.scale, { x: 1, y: 1 }, { x: 1.05, y: 1.05, duration: T_SORT, ease: 'sine.inOut' }, 0);
+  sort.set({}, {}, T_SORT);
+
+  /* ---- finale ---- */
+  const fin = gsap.timeline();
+  fin.call(onFinale, null, 0);
+  if (!reduceMotion) {
+    cards.forEach((c, i) => {
+      fin.to(c, { pulse: 0.9, duration: 0.16, ease: 'power2.out' }, 0.05 + i * 0.07);
+      fin.to(c, { pulse: 0, duration: 0.55, ease: 'power2.in' }, 0.21 + i * 0.07);
+    });
+    fin.to(world.scale, { x: 1, y: 1, duration: 1.1, ease: 'power2.inOut' }, 0.1);
+  }
+  fin.call(() => { if (isForward()) openPanel(); }, null, reduceMotion ? 0.1 : 0.75);
+  fin.set({}, {}, reduceMotion ? 0.4 : T_FIN);
+
+  master = gsap.timeline({ paused: true });
+  master.add(scan, 0);
+  master.addLabel('ready', T_SCAN);
+  master.addPause('ready', onReady);
+  master.add(ant, T_SCAN);
+  master.addLabel('sort', p.sortAt);
+  master.add(sort, p.sortAt);
+  master.addLabel('finale', p.finaleAt);
+  master.add(fin, p.finaleAt);
+  p.end = master.duration();
+}
+const isForward = () => master && !master.reversed();
+function onReady() {
+  if (state.autoContinue) { state.autoContinue = false; gsap.delayedCall(0, startSortFromReady); return; }
+  startIdleBreath();
+  setStatus(L().ready);
+  showToolbar();
+  updateButtons();
+}
+function onFinale() {
+  if (!isForward()) return;
+  state.doneSeconds = ((performance.now() - state.sortStartedAt) / 1000).toFixed(1);
+  setStatus(L().done(state.doneSeconds), { done: true, wipe: true });
+  showToolbar(); updateButtons(); Sound.chime();
+  if (perf.frames.length) {
+    const avg = perf.frames.reduce((a, b) => a + b, 0) / perf.frames.length;
+    const worst = Math.max(...perf.frames);
+    perf.last = { frames: perf.frames.length, avgMs: +avg.toFixed(2), fps: +(1000 / avg).toFixed(1), worstMs: +worst.toFixed(1), tiles: plan ? plan.tiles.length : 0 };
+    console.info(`[amiros] sort: ${perf.last.tiles} tiles, ${perf.last.frames} frames, avg frame ${perf.last.avgMs} ms (${perf.last.fps} fps), worst ${perf.last.worstMs} ms`);
+    perf.frames = [];
+  }
+}
+let idleTweens = [];
+function startIdleBreath() {
+  stopIdleBreath();
+  if (reduceMotion) return;
+  idleTweens = [
+    gsap.to(breath, { rotation: 0.025, duration: 3.4, ease: 'sine.inOut', yoyo: true, repeat: -1 }),
+    gsap.to(breath.scale, { x: 1.018, y: 1.018, duration: 2.3, ease: 'sine.inOut', yoyo: true, repeat: -1 }),
+  ];
+}
+function stopIdleBreath() { idleTweens.forEach(t => t.kill()); idleTweens = []; }
+function startSortFromReady() {
+  if (!master) return;
+  stopIdleBreath();
+  // breath settles inside the 0.4 s anticipation, so flight paths start from the exact pile layout
+  gsap.to(breath, { rotation: 0, duration: 0.3, ease: 'power2.out' });
+  gsap.to(breath.scale, { x: 1, y: 1, duration: 0.3, ease: 'power2.out' });
+  closePanel(); hideToolbar(); Sound.unlock();
+  perf.frames = [];
+  master.play();
+}
+function playFromStart(autoContinue) {
+  if (!master) return;
+  state.autoContinue = autoContinue;
+  stopIdleBreath(); breath.rotation = 0; breath.scale.set(1);
+  closePanel();
+  if (autoContinue) hideToolbar();
+  setStatus('', {});
+  master.restart();
+}
+function sortNow() {
+  if (state.busy) return;
+  if (!master) { if (!state.items.length) startDemo(); return; }
+  const t = master.time();
+  if (t < plan.readyAt - 1e-4) { state.autoContinue = true; hideToolbar(); return; }  // still scanning: sort right after
+  if (t > plan.readyAt + 1e-4) { master.pause(); master.seek('ready', true); }         // already sorted: run the sort again
+  startSortFromReady();
+}
+function replay() { if (master && !state.busy) playFromStart(true); }
+
+/* =====================================================================
+   9. Per-frame: things derived from the timeline clock (scrub-safe)
+   ===================================================================== */
+function upperBound(arr, v) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= v) lo = m + 1; else hi = m; } return lo; }
+const perf = { frames: [], last: null };
+let lastLanded = 0, lastTickAt = 0, lastPhase = '', lastWorldScale = -1;
+function derived() {
+  if (!plan || !master) return;
+  const T = master.time(), sortT = T - plan.sortAt;
+  const finished = T >= plan.finaleAt;
+  let landedTotal = 0;
+  for (const c of plan.cards) {
+    const k = finished ? c.landTimes.length : sortT < 0 ? 0 : upperBound(c.landTimes, sortT);
+    landedTotal += c.animCount ? c.trueCount * k / c.animCount : 0;
+    const shown = c.animCount ? Math.round(c.trueCount * k / c.animCount) : 0;
+    if (shown !== c.shown) { c.shown = shown; c.countEl.textContent = fmt(shown); }
+    const age = k > 0 ? sortT - c.landTimes[k - 1] : 99;
+    const flash = age >= 0 && age < 0.7 ? 0.6 * Math.exp(-age / 0.2) : 0;
+    c.glowSprite.alpha = Math.max(flash, c.pulse); c.glowSprite.visible = c.glowSprite.alpha > 0.004;
+    c.edge.alpha = Math.max(flash * 0.8, c.pulse * 0.9); c.edge.visible = c.edge.alpha > 0.004;
+    const ps = age >= 0 && age < 0.5 ? 1 + 0.3 * Math.exp(-age / 0.09) : 1;
+    if (Math.abs(ps - c.pillScale) > 0.004) { c.pillScale = ps; c.pillEl.style.transform = ps === 1 ? '' : `scale(${ps.toFixed(3)})`; }
+  }
+  // Ghost trails for tiles in flight
+  if (!reduceMotion) {
+    for (const t of plan.tiles) {
+      const sp = t.sp, gh = t.ghost;
+      const flying = sortT > t.launch && sortT < t.land;
+      if (flying && t.wasFlying) {
+        const vx = sp.x - t.lx, vy = sp.y - t.ly, speed = Math.hypot(vx, vy);
+        if (speed > 0.5 && speed < 400) {
+          const sz = POL * sp.scale.y;
+          gh.visible = true; gh.position.set(sp.x, sp.y); gh.rotation = Math.atan2(vy, vx);
+          gh.scale.set(Math.min(speed * 2.6, sz * 3.5) / 128, sz * 0.85 / 32);
+          gh.alpha = Math.min(0.42, speed / 40);
+        } else gh.visible = false;
+      } else gh.visible = false;
+      t.wasFlying = flying; t.lx = sp.x; t.ly = sp.y;
+    }
+    for (const s of plan.sparks) {
+      const age = sortT - s.t0;
+      if (age >= 0 && age < s.dur) { s.visible = true; const f = age / s.dur; s.alpha = 1 - f * f; s.scale.set(s.baseScale * (1 - f * 0.5)); }
+      else s.visible = false;
+    }
+  }
+  // Status line by phase
+  let phase = T < plan.readyAt - 1e-4 ? 'scan' : T <= plan.sortAt ? 'ready' : T < plan.finaleAt ? 'sort' : 'done';
+  if (phase === 'sort') setStatus(L().sorting(fmt(landedTotal), fmt(plan.total)));
+  else if (phase !== lastPhase) {
+    if (phase === 'done') setStatus(L().done(state.doneSeconds), { done: true });
+    else if (phase === 'ready' && !master.isActive()) setStatus(L().ready);
+  }
+  lastPhase = phase;
+  // Landing ticks, pitch rising as the sort speeds up
+  if (phase === 'sort' && master.isActive() && isForward()) {
+    const landedNow = Math.floor(landedTotal);
+    if (landedNow > lastLanded) {
+      const now = performance.now();
+      if (now - lastTickAt > 34) { lastTickAt = now; Sound.tick(520 + 900 * clamp(sortT / 5.3, 0, 1)); }
+    }
+    lastLanded = landedNow;
+  } else lastLanded = Math.floor(landedTotal);
+}
+
+let bgT = 0;
+gsap.ticker.add((time, deltaTime) => {
+  const W = innerWidth, H = innerHeight;
+  bgT = time;
+  // background drift (slow): grid moves a few px per second, glows sway
+  grid.width = W; grid.height = H;
+  grid.tilePosition.set((time * 3) % 48, (time * 1.6) % 48);
+  glowSprite.position.set(W * (0.5 + 0.02 * Math.sin(time * 0.1)), H * (0.5 + 0.02 * Math.cos(time * 0.08)));
+  glowSprite.width = W * 1.08; glowSprite.height = H * 1.08;
+  world.pivot.set(W / 2, H / 2); world.position.set(W / 2, H / 2);
+  if (world.scale.x !== lastWorldScale && plan) { // keep DOM labels glued to their cards during the camera push
+    lastWorldScale = world.scale.x; const k = lastWorldScale - 1;
+    for (const c of plan.cards) c.labelEl.style.transform = k === 0 ? '' : `translate(${((c.rect.x - W / 2) * k).toFixed(2)}px,${((c.rect.y - H / 2) * k).toFixed(2)}px)`;
+  }
+  derived();
+  app.render();
+  if (master && master.isActive() && plan && master.time() > plan.sortAt && master.time() < plan.finaleAt) perf.frames.push(deltaTime);
+});
+
+/* =====================================================================
+   10. DOM UI
+   ===================================================================== */
+function setStats(p, t) {
+  setRoll($('sTotal'), fmt(t.total * p));
+  setRoll($('sPhotos'), fmt(t.photos * p));
+  setRoll($('sVideos'), fmt(t.videos * p));
+  setRoll($('sDups'), fmt(t.dups * p));
+  setRoll($('sSpace'), fmtBytes(Math.round(t.space * p)));
+}
+function statTotals() {
+  const it = state.items;
+  return { total: it.length, photos: it.filter(x => x.kind === 'image' && !x.isDup).length, videos: it.filter(x => x.kind === 'video' && !x.isDup).length,
+    dups: it.filter(x => x.isDup).length, space: it.filter(x => x.isDup).reduce((a, x) => a + x.size, 0) };
+}
+function setRoll(el, str) { // rolling digits: each digit is a 0–9 strip moved with transform only
+  if (el._str === str) return;
+  const pat = str.replace(/\d/g, '0');
+  if (el._pat !== pat) {
+    el.textContent = ''; el._cols = [];
+    for (const ch of str) {
+      if (/\d/.test(ch)) {
+        const col = document.createElement('span'); col.className = 'roll';
+        const strip = document.createElement('span'); strip.className = 'strip';
+        for (let d = 0; d < 10; d++) { const s = document.createElement('span'); s.textContent = d; strip.appendChild(s); }
+        col.appendChild(strip); el.appendChild(col); el._cols.push(strip);
+      } else { const s = document.createElement('span'); s.className = 'rch'; s.textContent = ch === ' ' ? ' ' : ch; el.appendChild(s); }
+    }
+    el._pat = pat;
+  }
+  let k = 0;
+  for (const ch of str) if (/\d/.test(ch)) el._cols[k++].style.transform = `translateY(${-Number(ch) * 10}%)`;
+  el._str = str;
+}
+function buildLabels(cards) {
+  const host = $('labels'); host.textContent = '';
+  for (const c of cards) {
+    const el = document.createElement('div'); el.className = 'cardLabel' + (c.compact ? ' compact' : '');
+    el.style.left = c.rect.x + 'px'; el.style.top = c.rect.y + 'px'; el.style.width = c.rect.w + 'px';
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = hex(c.color); dot.style.boxShadow = `0 0 8px ${hex(c.color)}`;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = c.label();
+    const pill = document.createElement('span'); pill.className = 'pill'; pill.textContent = '0';
+    el.append(dot, nm, pill); host.appendChild(el);
+    c.labelEl = el; c.nameEl = nm; c.countEl = pill; c.pillEl = pill;
+  }
+}
+function placeStatus(pile) {
+  const s = $('status');
+  s.style.left = pile.cx + 'px';
+  s.style.top = Math.min(innerHeight - 120, pile.cy + pile.R + 18) + 'px';
+  const rb = $('readBar'); rb.style.left = pile.cx + 'px'; rb.style.top = (pile.cy + 24) + 'px';
+}
+function hintPosition(pile) { const h = $('hint'); h.style.left = pile.cx + 'px'; h.style.top = pile.cy + 'px'; }
+let statusKey = '';
+function setStatus(text, o = {}) {
+  const s = $('status');
+  const key = text + (o.done ? '|d' : '');
+  if (key === statusKey) return; statusKey = key;
+  s.style.display = text ? '' : 'none';
+  s.textContent = text;
+  s.classList.toggle('done', !!o.done);
+  if (o.wipe) { s.classList.remove('wipe'); void s.offsetWidth; s.classList.add('wipe'); } else s.classList.remove('wipe');
+}
+function showReadBar(f) { const rb = $('readBar'); rb.style.display = 'block'; rb.firstElementChild.style.transform = `scaleX(${clamp(f, 0, 1)})`; }
+function hideReadBar() { $('readBar').style.display = 'none'; }
+function showHint() {
+  const h = $('hint'); h.style.display = '';
+  h.innerHTML = `<div class="big">🗂️</div><div></div>`;
+  h.children[1].textContent = L().hint;
+  if (savedHandle && HAS_FSA) {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = L().reopen(savedHandle.name);
+    b.onclick = reopenSaved; h.appendChild(b);
+  }
+}
+function hideHint() { $('hint').style.display = 'none'; }
+function hideToolbar() { $('toolbar').classList.add('off'); }
+function showToolbar() { if (!state.toolbarHidden) $('toolbar').classList.remove('off'); }
+function setFolderTitle(name) { state.folderTitle = name; $('folderName').textContent = name; }
+function updateButtons() {
+  const has = !!master && !state.busy;
+  $('bSort').disabled = state.busy;
+  $('bReplay').disabled = !has;
+  $('bOrganise').disabled = !has || state.busy;
+}
+function applyLang() {
+  const S = L();
+  document.documentElement.lang = state.lang; document.documentElement.dir = S.dir;
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = S[el.dataset.t]; });
+  $('bLang').textContent = S.lang;
+  $('tA').textContent = S.titleA; $('tB').textContent = S.titleB;
+  if (!state.source) setFolderTitle(S.defaultFolder);
+  else if (state.source.type === 'demo') setFolderTitle(state.lang === 'he' ? 'הדמו' : 'Demo');
+}
+
+// header folder name: click to edit
+$('folderName').addEventListener('click', () => {
+  const el = $('folderName'); if (el.isContentEditable) return;
+  el.contentEditable = 'true'; el.focus();
+  const range = document.createRange(); range.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+});
+$('folderName').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (e.key === 'Escape') $('folderName').textContent = state.folderTitle; $('folderName').blur(); } });
+$('folderName').addEventListener('blur', () => {
+  const el = $('folderName'); el.contentEditable = 'false';
+  const v = el.textContent.trim().slice(0, 60); setFolderTitle(v || state.folderTitle || L().defaultFolder);
+});
+
+/* ---------- toolbar ---------- */
+async function chooseFolder() {
+  if (HAS_FSA) {
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'amiros-sorter' }); }
+    catch (e) { if (e.name !== 'AbortError') setStatus(L().errGeneric(e.message)); return; }
+    await openFolder(dir);
+  } else $('dirInput').click();
+}
+$('dirInput').addEventListener('change', e => {
+  const all = [...e.target.files];
+  if (!all.length) return;
+  const root = (all[0].webkitRelativePath || '').split('/')[0];
+  const top = all.filter(f => (f.webkitRelativePath || f.name).split('/').length <= 2); // never look into subfolders
+  openFileList(top, root);
+  e.target.value = '';
+});
+$('bChoose').onclick = chooseFolder;
+$('bDemo').onclick = () => startDemo();
+$('bSort').onclick = e => { e.currentTarget.blur(); sortNow(); };
+$('bReplay').onclick = e => { e.currentTarget.blur(); replay(); };
+$('bOrganise').onclick = () => openPanel();
+$('bLang').onclick = () => setLang(state.lang === 'he' ? 'en' : 'he');
+$('bSound').onclick = () => { state.sound = !state.sound; $('bSound').textContent = state.sound ? '🔊' : '🔇'; $('bSound').setAttribute('aria-pressed', state.sound); if (state.sound) Sound.unlock(); };
+$('segMode').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
+
+function setMode(mode) {
+  if (mode === state.mode) return;
+  state.mode = mode;
+  document.querySelectorAll('#segMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  rebuildKeepingPhase();
+  if ($('panel').classList.contains('open') && panelKind === 'confirm') renderPanel('confirm');
+}
+function setLang(lang) {
+  state.lang = lang; applyLang();
+  rebuildKeepingPhase(); // RTL mirrors the layout; folder names follow the language
+  if (!state.items.length) showHint();
+  if ($('panel').classList.contains('open') && panelKind !== 'progress' && panelKind !== 'undoing') renderPanel(panelKind, panelExtra);
+}
+function rebuildKeepingPhase() {
+  if (state.busy) return;
+  const hadMaster = !!master;
+  const t = master ? master.time() : 0;
+  const wasDone = plan && t >= plan.finaleAt;
+  buildPlan();
+  if (!master) return;
+  if (!hadMaster) return;
+  master.pause();
+  setStats(1, statTotals()); // seeking suppresses the count-up callback, so set the final numbers directly
+  if (wasDone) { master.progress(1, true); setStatus(L().done(state.doneSeconds), { done: true }); }
+  else { master.seek('ready', true); startIdleBreath(); setStatus(L().ready); showToolbar(); }
+  updateButtons();
+}
+let resizeTimer = 0;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (state.items.length) rebuildKeepingPhase(); else { buildPlan(); } }, 160); });
+
+/* ---------- keyboard ---------- */
+addEventListener('keydown', e => {
+  const tgt = e.target;
+  if (tgt.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(tgt.tagName)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.code === 'Space') { e.preventDefault(); sortNow(); }
+  else if (k === 'r') replay();
+  else if (k === 'h') { state.toolbarHidden = !state.toolbarHidden; $('toolbar').classList.toggle('off', state.toolbarHidden); }
+  else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); }
+  else if (k === 'p' && master) { master.paused(!master.paused()); }                       // pause / resume
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && master && master.paused()) { // frame-step when paused
+    e.preventDefault(); master.time(clamp(master.time() + (e.key === 'ArrowRight' ? 1 : -1) / 60, 0, master.duration()), true);
+  }
+});
+
+/* ---------- drag a folder onto the page ---------- */
+let dragDepth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('drop').textContent = L().drop; $('drop').classList.add('on'); });
+addEventListener('dragleave', e => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').classList.remove('on'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', async e => {
+  e.preventDefault(); dragDepth = 0; $('drop').classList.remove('on');
+  const item = e.dataTransfer.items && e.dataTransfer.items[0];
+  if (!item) return;
+  if (item.getAsFileSystemHandle) {
+    try {
+      const h = await item.getAsFileSystemHandle();
+      if (h && h.kind === 'directory') { await openFolder(h); return; }
+    } catch (err) { console.warn(err); }
+  }
+  const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+  if (entry && entry.isDirectory) {
+    const reader = entry.createReader(), files = [];
+    const readBatch = () => new Promise((res, rej) => reader.readEntries(res, rej));
+    for (let batch = await readBatch(); batch.length; batch = await readBatch()) {
+      for (const en of batch) if (en.isFile) files.push(await new Promise((res, rej) => en.file(res, rej)));
+    }
+    openFileList(files, entry.name);
+  }
+});
+
+/* =====================================================================
+   11. Organise + undo (File System Access API) — never deletes your files
+   ===================================================================== */
+let panelKind = '', panelExtra = null, lastResult = null;
+function openPanel(kind) {
+  if (!kind) {
+    if (state.source && state.source.type === 'demo') kind = 'demo';
+    else if (!HAS_FSA || !state.source || state.source.type !== 'fs') kind = 'unsupported';
+    else if (state.organised) kind = 'stale';
+    else kind = 'confirm';
+  }
+  renderPanel(kind);
+  $('panel').classList.add('open');
+}
+function closePanel() { $('panel').classList.remove('open'); }
+function renderPanel(kind, extra) {
+  panelKind = kind; panelExtra = extra; const S = L(), p = $('panel');
+  p.textContent = '';
+  const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', S.close); x.onclick = closePanel;
+  const h = document.createElement('h2'), para = document.createElement('p');
+  const row = document.createElement('div'); row.className = 'row';
+  const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.textContent = label; b.onclick = fn; row.appendChild(b); return b; };
+  p.append(x, h, para);
+  const folder = state.source && state.source.dir ? state.source.dir.name : state.folderTitle;
+  if (kind === 'confirm') {
+    const n = state.items.length, folders = new Set(state.items.map(it => destPath(it).join('/'))).size;
+    h.textContent = S.pConfirmH(fmt(n)); para.textContent = S.pConfirmP(fmt(folders), folder);
+    const tg = document.createElement('div'); tg.className = 'toggle';
+    for (const m of ['move', 'copy']) { const b = document.createElement('button'); b.textContent = S[m]; b.classList.toggle('on', state.moveMode === m); b.onclick = () => { state.moveMode = m; renderPanel('confirm'); }; tg.appendChild(b); }
+    p.appendChild(tg);
+    btn(S.go, 'primary', () => runOrganise());
+    btn(S.notNow, '', closePanel);
+  } else if (kind === 'progress' || kind === 'undoing') {
+    h.textContent = kind === 'progress' ? S.working(fmt(extra.done), fmt(extra.total)) : S.undoing(fmt(extra.done), fmt(extra.total));
+    para.remove(); x.remove();
+    const bar = document.createElement('div'); bar.className = 'progressBar'; const i = document.createElement('i'); bar.appendChild(i);
+    i.style.transform = `scaleX(${extra.total ? extra.done / extra.total : 0})`; p.appendChild(bar);
+    p._bar = i; p._h = h;
+    return;
+  } else if (kind === 'done') {
+    h.innerHTML = ''; const s = document.createElement('span'); s.className = 'okline'; s.textContent = S.doneH(fmt(extra.ok)); h.appendChild(s);
+    para.textContent = S.doneP(folder);
+    if (extra.failed.length) addFails(p, S.fails(extra.failed.length), extra.failed);
+    btn(S.undo, '', () => runUndo());
+    btn(S.close, 'primary', closePanel);
+  } else if (kind === 'undone') {
+    h.innerHTML = ''; const s = document.createElement('span'); s.className = 'okline'; s.textContent = S.undoneH(fmt(extra.ok)); h.appendChild(s);
+    para.textContent = S.undoneP;
+    if (extra.failed.length) addFails(p, S.undoFails(extra.failed.length), extra.failed);
+    btn(S.close, 'primary', closePanel);
+  } else if (kind === 'prev') {
+    h.textContent = S.prevH(fmt(logDoneCount(state.prevLog))); para.textContent = S.prevP;
+    btn(S.prevGo, 'primary', () => runUndo());
+    btn(S.prevKeep, '', closePanel);
+  } else if (kind === 'demo') { h.textContent = S.demoH; para.textContent = S.demoP; btn(S.choose, 'primary', () => { closePanel(); chooseFolder(); }); btn(S.close, '', closePanel); }
+  else if (kind === 'unsupported') { h.textContent = S.unsupH; para.textContent = S.unsupP; btn(S.close, 'primary', closePanel); }
+  else if (kind === 'stale') { h.textContent = S.organise; para.textContent = S.staleP; btn(S.choose, 'primary', () => { closePanel(); chooseFolder(); }); btn(S.undo, '', () => runUndo()); }
+  else if (kind === 'error') { h.textContent = S.organise; para.textContent = extra; btn(S.close, 'primary', closePanel); }
+  p.appendChild(row);
+}
+function addFails(p, title, list) {
+  const t = document.createElement('p'); t.className = 'small'; t.textContent = title; p.appendChild(t);
+  const box = document.createElement('div'); box.className = 'fails';
+  box.textContent = list.slice(0, 200).map(f => `${f.name} — ${f.error}`).join('\n'); box.style.whiteSpace = 'pre-wrap'; p.appendChild(box);
+}
+function progressPanel(kind, done, total) {
+  const p = $('panel');
+  if (panelKind !== kind) { renderPanel(kind, { done, total }); $('panel').classList.add('open'); return; }
+  p._h.textContent = kind === 'progress' ? L().working(fmt(done), fmt(total)) : L().undoing(fmt(done), fmt(total));
+  p._bar.style.transform = `scaleX(${total ? done / total : 0})`;
+}
+
+async function ensurePermission(dir) {
+  const o = { mode: 'readwrite' };
+  try {
+    if (dir.queryPermission && (await dir.queryPermission(o)) === 'granted') return true;
+    if (dir.requestPermission) return (await dir.requestPermission(o)) === 'granted';
+  } catch (e) { console.warn(e); return false; }
+  return true; // OPFS handles have no permission prompts
+}
+async function exists(dir, name) {
+  try { await dir.getFileHandle(name); return true; }
+  catch (e) { if (e.name === 'NotFoundError') return false; if (e.name === 'TypeMismatchError') return true; throw e; }
+}
+function withSuffix(name, n) { const i = name.lastIndexOf('.'); return i > 0 ? `${name.slice(0, i)} (${n})${name.slice(i)}` : `${name} (${n})`; }
+// Defence in depth: a sub-folder handle must never resolve to its own parent (seen in Chromium on Linux
+// with a non-UTF-8 locale, where non-ASCII names collapse to an empty path).
+async function childDir(parent, name, create) {
+  const d = await parent.getDirectoryHandle(name, create ? { create: true } : undefined);
+  if (await d.isSameEntry(parent)) throw new Error(`the browser could not open the folder "${name}"`);
+  return d;
+}
+async function resolveDir(root, path) { let d = root; for (const seg of path) d = await childDir(d, seg, false); return d; }
+
+// Copy then check the size; used by "Copy" and as the fallback when FileSystemHandle.move() is unavailable.
+async function copyInto(srcHandle, dstDir, dstName, srcDir) {
+  if (srcDir && await dstDir.isSameEntry(srcDir)) throw new Error('source and destination are the same folder');
+  const file = await srcHandle.getFile();
+  const dst = await dstDir.getFileHandle(dstName, { create: true });
+  const w = await dst.createWritable();
+  try { await w.write(file); await w.close(); }
+  catch (e) { try { await w.abort(); } catch (_) {} try { await dstDir.removeEntry(dstName); } catch (_) {} throw e; }
+  const copy = await dst.getFile();
+  if (copy.size !== file.size) { try { await dstDir.removeEntry(dstName); } catch (_) {} throw new Error('copy size mismatch'); }
+  return file.size;
+}
+async function moveFile(srcHandle, srcDir, srcName, dstDir, dstName, expectedSize) {
+  if (await dstDir.isSameEntry(srcDir)) throw new Error('source and destination are the same folder');
+  if (typeof srcHandle.move === 'function' && !window.amiros.forceCopyFallback) {
+    try {
+      await srcHandle.move(dstDir, dstName);
+      const f = await (await dstDir.getFileHandle(dstName)).getFile();
+      if (expectedSize != null && f.size !== expectedSize) throw new Error('size changed during move');
+      return 'move';
+    } catch (e) {
+      // move() not supported here (or failed before doing anything): fall back only if the original is untouched
+      const srcStill = await exists(srcDir, srcName).catch(() => false);
+      const dstThere = await exists(dstDir, dstName).catch(() => false);
+      if (!srcStill && dstThere) return 'move';
+      if (!srcStill || dstThere) throw e;
+    }
+  }
+  await copyInto(srcHandle, dstDir, dstName, srcDir);
+  await srcDir.removeEntry(srcName); // only after the copy is verified
+  return 'copy+remove';
+}
+
+// Undo log, kept inside the chosen folder so Undo survives a reload
+async function readLog(dir) {
+  try { const fh = await dir.getFileHandle(LOG_NAME); const j = JSON.parse(await (await fh.getFile()).text()); return j && j.app === 'amiros-photo-sorter' ? j : null; }
+  catch (e) { return null; }
+}
+let logChain = Promise.resolve();
+function writeLog(dir, log) {
+  const json = JSON.stringify(log);
+  logChain = logChain.then(async () => {
+    const fh = await dir.getFileHandle(LOG_NAME, { create: true });
+    const w = await fh.createWritable(); await w.write(json); await w.close();
+  }).catch(e => console.warn('[amiros] could not write undo log', e));
+  return logChain;
+}
+function logDoneCount(log) { return log ? log.runs.reduce((a, r) => a + r.entries.filter(e => e.status === 'done' || e.status === 'pending').length, 0) : 0; }
+
+async function runOrganise() {
+  const src = state.source; if (!src || src.type !== 'fs') return openPanel();
+  const root = src.dir;
+  if (!(await ensurePermission(root))) { renderPanel('error', L().permDenied); return; }
+  state.busy = true; state.organisingUi = true; updateButtons();
+  const items = state.items, total = items.length, mode = state.moveMode;
+  const log = (await readLog(root)) || { app: 'amiros-photo-sorter', version: 1, folder: root.name, runs: [] };
+  const run = { started: new Date().toISOString(), mode, lang: state.lang, sortMode: state.mode, createdDirs: [], entries: [] };
+  log.runs.push(run);
+  const dirCache = new Map(), reserved = new Map();
+  const getDir = (path) => {
+    const key = path.join('/');
+    if (!dirCache.has(key)) dirCache.set(key, (async () => {
+      const parent = path.length === 1 ? root : await getDir(path.slice(0, -1));
+      let d;
+      try { d = await childDir(parent, path[path.length - 1], false); }
+      catch (e) {
+        if (e.name !== 'NotFoundError') throw e;
+        d = await childDir(parent, path[path.length - 1], true);
+        run.createdDirs.push(path);
+      }
+      if (await d.isSameEntry(root)) throw new Error('destination resolved to the chosen folder itself');
+      return d;
+    })());
+    return dirCache.get(key);
+  };
+  const reserveName = async (dir, key, name) => { // never overwrite: "name (1).jpg", "name (2).jpg", …
+    const set = reserved.get(key) || reserved.set(key, new Set()).get(key);
+    for (let n = 0; ; n++) {
+      const cand = n ? withSuffix(name, n) : name, low = cand.toLowerCase();
+      if (set.has(low)) continue;
+      set.add(low);
+      if (!(await exists(dir, cand))) return cand;
+    }
+  };
+  const jobs = items.map(it => ({ it, entry: { from: it.name, to: destPath(it, state.mode, state.lang), name: null, size: it.size, status: 'planned' } }));
+  run.entries = jobs.map(j => j.entry);
+  await writeLog(root, log);
+  let done = 0, sinceFlush = 0; const failed = [];
+  progressPanel('progress', 0, total);
+  await pool(jobs, 4, async ({ it, entry }) => {
+    try {
+      const fh = await root.getFileHandle(entry.from);
+      const dir = await getDir(entry.to);
+      entry.name = await reserveName(dir, entry.to.join('/'), entry.from);
+      entry.status = 'pending';
+      if (mode === 'copy') await copyInto(fh, dir, entry.name, root);
+      else entry.how = await moveFile(fh, root, entry.from, dir, entry.name, entry.size);
+      entry.status = 'done';
+    } catch (e) {
+      entry.status = 'failed'; entry.error = e.name || String(e);
+      failed.push({ name: entry.from, error: e.message || e.name || String(e) });
+    }
+  }, (d) => {
+    done = d; progressPanel('progress', d, total);
+    if (++sinceFlush >= 25) { sinceFlush = 0; writeLog(root, log); }
+  });
+  await writeLog(root, log);
+  state.busy = false; state.organisingUi = false; state.organised = true; state.prevLog = log;
+  lastResult = { ok: run.entries.filter(e => e.status === 'done').length, failed };
+  updateButtons();
+  renderPanel('done', lastResult); $('panel').classList.add('open');
+  return lastResult;
+}
+
+async function runUndo() {
+  const src = state.source; if (!src || src.type !== 'fs') return;
+  const root = src.dir;
+  if (!(await ensurePermission(root))) { renderPanel('error', L().permDenied); return; }
+  const log = await readLog(root);
+  if (!log) { renderPanel('undone', { ok: 0, failed: [] }); return; }
+  state.busy = true; state.organisingUi = true; updateButtons();
+  const todo = [];
+  for (let ri = log.runs.length - 1; ri >= 0; ri--) {
+    const run = log.runs[ri];
+    for (let i = run.entries.length - 1; i >= 0; i--) { const e = run.entries[i]; if (e.status === 'done' || e.status === 'pending') todo.push({ run, e }); }
+  }
+  let ok = 0; const failed = [], total = todo.length;
+  progressPanel('undoing', 0, total);
+  const reservedRoot = new Set();
+  const rootName = async (name) => {
+    for (let n = 0; ; n++) { const c = n ? withSuffix(name, n) : name, low = c.toLowerCase(); if (reservedRoot.has(low)) continue; reservedRoot.add(low); if (!(await exists(root, c))) return c; }
+  };
+  let processed = 0;
+  // one at a time per run order (reverse), 4 workers
+  await pool(todo, 4, async ({ run, e }) => {
+    try {
+      let dir;
+      try { dir = await resolveDir(root, e.to); } catch (err) { if (e.status === 'pending' && await exists(root, e.from)) { e.status = 'undone'; return; } throw err; }
+      let fh;
+      try { fh = await dir.getFileHandle(e.name); }
+      catch (err) { if (e.status === 'pending' && await exists(root, e.from)) { e.status = 'undone'; return; } throw err; }
+      if (run.mode === 'copy') {
+        // The original is still in place: remove only the copy the sorter made, after checking the original.
+        let orig = null; try { orig = await (await root.getFileHandle(e.from)).getFile(); } catch (_) {}
+        if (orig && orig.size === e.size) await dir.removeEntry(e.name);
+        else { const target = await rootName(e.from); await moveFile(fh, dir, e.name, root, target, null); }
+      } else {
+        const target = await rootName(e.from);
+        await moveFile(fh, dir, e.name, root, target, null);
+        e.restoredAs = target;
+      }
+      e.status = 'undone'; ok++;
+      const it = state.items.find(x => x.name === e.from); if (it && e.restoredAs) it.name = e.restoredAs;
+    } catch (err) { failed.push({ name: `${e.to.join('/')}/${e.name}`, error: err.message || err.name || String(err) }); }
+  }, d => { processed = d; progressPanel('undoing', d, total); });
+  // Remove only the folders the sorter created, deepest first, and only if empty
+  const dirs = log.runs.flatMap(r => r.createdDirs).sort((a, b) => b.length - a.length);
+  for (const path of dirs) {
+    try {
+      const parent = await resolveDir(root, path.slice(0, -1));
+      const d = await childDir(parent, path[path.length - 1], false);
+      let empty = true; for await (const _ of d.keys()) { empty = false; break; }
+      if (empty) await parent.removeEntry(path[path.length - 1]);
+    } catch (_) { /* already gone or not empty */ }
+  }
+  log.runs = log.runs.filter(r => r.entries.some(e => e.status === 'done' || e.status === 'pending'));
+  for (const r of log.runs) r.createdDirs = r.createdDirs.filter(() => true);
+  await logChain;
+  if (!log.runs.length) { try { await root.removeEntry(LOG_NAME); } catch (_) {} state.prevLog = null; }
+  else { await writeLog(root, log); state.prevLog = log; }
+  state.busy = false; state.organisingUi = false; state.organised = false;
+  updateButtons();
+  lastResult = { ok, failed };
+  renderPanel('undone', lastResult); $('panel').classList.add('open');
+  return lastResult;
+}
+
+/* =====================================================================
+   12. Sound (off by default)
+   ===================================================================== */
+const Sound = {
+  ctx: null,
+  unlock() { if (!state.sound) return; try { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) {} },
+  tick(freq) {
+    if (!state.sound || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 1.5, t + 0.04);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.035, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.07);
+  },
+  chime() {
+    if (!state.sound || !this.ctx) return;
+    const c = this.ctx, t0 = c.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(), t = t0 + i * 0.07;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 1.5);
+    });
+  },
+};
+
+/* =====================================================================
+   13. Remember the last folder (so Undo is one click after a reload)
+   ===================================================================== */
+let savedHandle = null;
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('amiros-sorter', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function rememberHandle(h) {
+  try {
+    // Only real folders from the picker are remembered; the browser's private storage (used by tests) is not.
+    if (navigator.storage && navigator.storage.getDirectory) { const opfs = await navigator.storage.getDirectory(); if (await opfs.resolve(h) !== null) return; }
+  } catch (e) { /* not in private storage */ }
+  try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(h, 'lastDir'); savedHandle = h; } catch (e) { /* storage blocked: fine */ }
+}
+async function loadSavedHandle() {
+  try { const db = await idb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get('lastDir'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
+  catch (e) { return null; }
+}
+async function reopenSaved() {
+  if (!savedHandle) return;
+  if (!(await ensurePermission(savedHandle))) return;
+  await openFolder(savedHandle);
+}
+
+/* =====================================================================
+   14. Boot
+   ===================================================================== */
+try { await Promise.race([document.fonts.load('700 16px Rubik'), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+applyLang();
+buildPlan();
+if (HAS_FSA) savedHandle = await loadSavedHandle();
+showHint();
+updateButtons();
+setRoll($('sTotal'), '0'); setRoll($('sPhotos'), '0'); setRoll($('sVideos'), '0'); setRoll($('sDups'), '0'); setRoll($('sSpace'), '0 B');
+
+// Hooks for automated tests (Playwright) and for scrubbing from the console: amiros.master.time(5)
+window.amiros = {
+  state, perf, startDemo, sortNow, replay, setLang, setMode, openFolder, runOrganise, runUndo, readLog, destPath,
+  app, get master() { return master; }, get plan() { return plan; }, forceCopyFallback: false,
+  phase() { if (!master || !plan) return 'idle'; const t = master.time(); return t < plan.readyAt - 1e-4 ? 'scan' : t <= plan.sortAt ? 'ready' : t < plan.finaleAt ? 'sort' : t < master.duration() - 1e-4 ? 'finale' : 'done'; },
+};
+})();
+</script>
+</body>
+</html>

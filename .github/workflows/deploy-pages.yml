@@ -3,6 +3,7 @@ name: Deploy apps to GitHub Pages
 # One Pages site serves both apps:
 #   /Consulting/             → pension-advisor
 #   /Consulting/expert-hub/  → expert-hub
+#   /Consulting/photo-sorter/ → photo-sorter (single static file, no build)
 
 on:
   push:
@@ -10,6 +11,7 @@ on:
     paths:
       - 'pension-advisor/**'
       - 'expert-hub/**'
+      - 'photo-sorter/**'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -50,6 +52,8 @@ jobs:
           cp -r pension-advisor/dist/. site/
           mkdir -p site/expert-hub
           cp -r expert-hub/dist/. site/expert-hub/
+          mkdir -p site/photo-sorter
+          cp photo-sorter/index.html site/photo-sorter/
       - uses: actions/configure-pages@v5
         with:
           enablement: true
